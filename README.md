@@ -1,0 +1,122 @@
+# dsh-obsidian-claudiho `v1.0.0`
+
+**Obsidian Claudinho** — адаптивная тема-плагин для **DeepSeek Harness (DSH)**, объединяющая в себе живые ASCII-обои, многослойное матовое стекло, реактивную призматическую рамку композера, пиксельных маскотов и жидкостную колбу контекста.
+
+> [!NOTE]
+> Эта тема является **сборной солянкой** на базе идей и компонентов из трёх плагинов сообщества: **Claudinho**, **Obsidian Prism** и **DeepSea (Open Sea Skin)**. Все благодарности, ссылки на исходные репозитории и лицензии указаны в разделе [Источники и плагины](#источники-и-плагины).
+
+---
+
+## Превью тем (нейтральные скриншоты)
+
+| Galaxia Distante | Jardim Sakura (Светлая) |
+| :---: | :---: |
+| ![Galaxia Distante](assets/preview-galaxia.png) | ![Jardim Sakura](assets/preview-sakura.png) |
+
+| Koi Pond | Claude Warm + Панель настроек (`v1.0.0`) |
+| :---: | :---: |
+| ![Koi Pond](assets/preview-koi.png) | ![Obsidian Claudinho Studio](assets/preview-studio.png) |
+
+---
+
+## Возможности `v1.0.0`
+
+- **19 живых обоев (15 сцен Claudinho + 4 палитры Obsidian Prism):** `galaxia`, `claude`, `clouds`, `lagoon`, `koi`, `jelly`, `boats`, `fireflies`, `moonlit`, `lareira`, `chuva`, `sakura`, `aurora`, `codigo`, `arcade`, `prism-obsidian`, `prism-warm`, `prism-crystal`, `prism-alabaster` + режим **«Без обоев»**.
+- **Независимое стекло и затенение для 5 слоёв:** отдельные ползунки **Блюр (`px`)** и **Затенение (`%`)** для:
+  1. Композера (поля ввода)
+  2. Области чата (равномерный бесшовный фон во всю высоту без перепадов с боковой панелью)
+  3. Блоков кода
+  4. Боковой панели
+  5. Всплывающих меню и диалогов (чёрная основа с адаптивным призматическим свечением)
+- **Полная цветовая адаптация UI:** под активную тему автоматически подстраиваются кнопка **«Новая сессия»**, папка активного рабочего пространства, вкладка **«Чат»**, кнопка отправки, ссылки, выделение текста, сглаженная каретка с подсветкой (`#ds-caret`) и тени для читаемости серых подписей на светлых и ярких темах.
+- **Obsidian Prism Stage & Питомцы:** `Clawd` и `Cat` на верхней кромке композера реагируют на ввод текста, отправку, активный ход модели, вопросы по проекту и ошибки; исправлена ложная зелёная подсветка в покое.
+- **Жидкостная колба контекста:** отображает заполнение контекста в реальном времени и позволяет быстро вставить `/compact`.
+- **Локализация `EN / RU`:** автоматически синхронизируется с языком интерфейса DSH и переключается в плавающей панели.
+
+---
+
+## Установка (DSH-плагин)
+
+### Вариант 1: из релиза (ZIP) или клона репозитория
+
+1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.0.0.zip` (или клонируй репозиторий).
+2. Установи плагин в свой профиль **DeepSeek Harness** (по умолчанию `desktop`):
+
+**Windows (PowerShell):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Чтобы поставить в другой профиль (например `web`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -Profile web
+```
+
+**macOS / Linux:**
+
+```bash
+bash install.sh            # профиль desktop
+bash install.sh web        # другой профиль
+```
+
+3. **Перезапусти DeepSeek Harness** (обычное оконное приложение).
+4. Открой **Профиль → Обои** или **Настройки → Внешний вид → Открыть «Обои»**.
+
+### Удаление / откат
+
+**Windows:**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+```
+
+**macOS / Linux:**
+
+```bash
+bash install.sh desktop --uninstall
+```
+
+---
+
+## Сборка из исходников
+
+```bash
+node src/build.mjs
+```
+
+Скрипт собирает `vendor/*` и `src/client/*` в единый клиентский бандл `lib/client.js` формата `window.__ModuleLoader__.load({ id: "dsh-obsidian-claudiho", ... })`.
+
+```text
+dsh-obsidian-claudiho/
+├── assets/          # превью-скриншоты тем
+├── lib/
+│   ├── client.js    # собранный клиентский модуль плагина DSH
+│   └── index.js     # хост-идентификатор Cordis
+├── src/
+│   ├── build.mjs    # сборщик клиентского бандла
+│   └── client/      # исходники модулей темы (tokens, theme, stage, caret, vial, reveal, panel, index)
+├── vendor/          # движок обоев Claudinho и риг маскотов Obsidian Prism
+├── install.ps1      # установщик для Windows
+├── install.sh       # установщик для macOS / Linux
+├── package.json     # манифест плагина DSH (v1.0.0)
+├── NOTICE           # атрибуция исходных проектов
+└── LICENSE          # GPL-3.0-only
+```
+
+---
+
+## Источники и плагины
+
+Проект представляет собой **сборную солянку**, объединившую лучшие элементы из следующих плагинов и репозиториев:
+
+| Плагин / Проект | Репозиторий | Лицензия | Что использовано |
+| --- | --- | --- | --- |
+| **Claudinho** | https://github.com/Lu1sR0/claudinho | MIT | Движок живых ASCII-обоев, интерактивные клик-эффекты и 15 анимированных сцен (`vendor/engine.js`, `vendor/themes*.js`) |
+| **Obsidian Prism** | https://github.com/RMvdesi/obsidian-prism | GPL-3.0-only | Пиксельные маскоты `Clawd` и `Cat` (`vendor/prism-mascots.js`), призматическая рамка с реакцией на курсор, 4 палитры Prism и идея жидкостной колбы контекста |
+| **Open Sea Skin / DeepSea** | https://github.com/d-dev0101/open-sea-skin | MIT | Рецепт многослойного матового стекла (frosted glass), раздельное управление блюром/затенением и база интеграции DeepSea для DeepSeek Harness |
+
+## Лицензия
+
+Распространяется под лицензией **GPL-3.0-only** ([LICENSE](LICENSE)), поскольку содержит материалы из [Obsidian Prism](https://github.com/RMvdesi/obsidian-prism). Полные уведомления об авторских правах приведены в [NOTICE](NOTICE).

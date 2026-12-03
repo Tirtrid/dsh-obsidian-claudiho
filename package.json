@@ -1,0 +1,27 @@
+{
+  "name": "dsh-obsidian-claudiho",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Obsidian Claudinho v1.0.0 — 19 live ASCII & Prism wallpapers, independent 5-layer frosted glass, theme-adaptive UI/composer/buttons, interactive pixel mascots, sideways liquid context vial, and EN/RU support for DeepSeek Harness.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tirtrid/dsh-obsidian-claudiho"
+  },
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "node src/build.mjs"
+  }
+}

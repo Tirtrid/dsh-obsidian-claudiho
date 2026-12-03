@@ -1,0 +1,13 @@
+﻿dsh-obsidian-claudiho — a DeepSeek Harness theme plugin (v1.0.0).
+
+This work is licensed under GPL-3.0-only (see LICENSE) because it incorporates
+material from Obsidian Prism.
+
+Combined upstream plugins and references ("сборная солянка"):
+  * Claudinho — https://github.com/Lu1sR0/claudinho (MIT, Copyright (c) 2026 Lu1sR0)
+    ASCII wallpaper engine and animated themes (vendor/engine.js, vendor/themes*.js).
+  * Obsidian Prism — https://github.com/RMvdesi/obsidian-prism (GPL-3.0-only, Copyright (C) 2026 RMvdesi)
+    Pixel mascot sprites & animations (vendor/prism-mascots.js), prism rim behavior,
+    sideways liquid context vial concept, and Prism palettes.
+  * DeepSea / Open Sea Skin — https://github.com/d-dev0101/open-sea-skin (MIT, Copyright (c) 2026 d-dev0101)
+    Multi-layer frosted glass recipe, independent blur/dimming controls, and DeepSea DSH integration.

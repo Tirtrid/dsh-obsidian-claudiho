@@ -1,0 +1,481 @@
+// DeepSea v2.0 Stage: Cursor-reactive prismatic composer rim + Obsidian Prism DUAL_RIG mascots.
+
+function dsFindComposer() {
+  const direct = document.querySelector("[data-composer-card]");
+  if (direct) return direct;
+  const field = document.querySelector("[contenteditable='true'], textarea");
+  if (!field) return null;
+  let el = field;
+  for (let i = 0; i < 8 && el && el !== document.body; i++, el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    const radius = parseFloat(cs.borderTopLeftRadius) || 0;
+    const rect = el.getBoundingClientRect();
+    if (radius >= 12 && rect.width >= 300 && rect.height >= 44) return el;
+  }
+  return null;
+}
+
+const DS_ORIG_CLAWD = { ...DUAL_RIG.PALETTES.clawd };
+const DS_ORIG_CAT = { ...DUAL_RIG.PALETTES.cat };
+
+function dsSyncMascotPalettes(rgbArr, washArr) {
+  const [r, g, b] = rgbArr || [77, 107, 254];
+  const [wr, wg, wb] = washArr || [144, 176, 255];
+  const mix = (c, k) => {
+    const m = (v, t) => Math.round(v + (t - v) * k);
+    return `rgb(${m(c[0], 255)},${m(c[1], 255)},${m(c[2], 255)})`;
+  };
+  const darkHex = `rgb(${Math.round(r * 0.64)},${Math.round(g * 0.68)},${Math.round(b * 0.78)})`;
+  const mainHex = `rgb(${r},${g},${b})`;
+  const hiHex = mix([r, g, b], 0.45);
+  const brightHex = mix([r, g, b], 0.78);
+  const catMain = `rgb(${Math.round(r * 0.65 + wr * 0.35)},${Math.round(g * 0.65 + wg * 0.35)},${Math.round(b * 0.65 + wb * 0.35)})`;
+  Object.assign(DUAL_RIG.PALETTES.clawd, DS_ORIG_CLAWD, { "#": mainHex, s: darkHex, O: mainHex, q: hiHex, Q: brightHex });
+  Object.assign(DUAL_RIG.PALETTES.cat, DS_ORIG_CAT, { "#": catMain, s: darkHex, O: catMain, k: mix([wr, wg, wb], 0.45), B: mainHex, q: hiHex, Q: brightHex });
+}
+
+function dsMountStage({ onSend } = {}) {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const stage = document.createElement("canvas");
+  stage.id = "ds-stage";
+  stage.setAttribute("aria-hidden", "true");
+  document.body.appendChild(stage);
+  const g = stage.getContext("2d");
+
+  const fit = () => {
+    stage.width = Math.round(innerWidth * dpr);
+    stage.height = Math.round(innerHeight * dpr);
+  };
+  fit();
+
+  let prismHost = null;
+  let prismStage = null;
+  let activeComposer = null;
+
+  const ensurePrismStage = (composerEl) => {
+    if (!composerEl) return;
+    if (!dsStore.pets) {
+      if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (prismHost) { prismHost.remove(); prismHost = null; }
+      return;
+    }
+    if (!prismHost || !prismHost.isConnected || prismHost.parentElement !== composerEl) {
+      if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (prismHost) prismHost.remove();
+      prismHost = document.createElement("div");
+      prismHost.id = "ds-prism-host";
+      prismHost.setAttribute("aria-hidden", "true");
+      composerEl.insertBefore(prismHost, composerEl.firstChild);
+      try {
+        prismStage = DUAL_RIG.mountDualMascotStage(prismHost, {});
+      } catch {
+        prismStage = null;
+      }
+    }
+  };
+
+  const syncPalettes = () => {
+    const pal = dsGetPrismPalette();
+    dsSyncMascotPalettes(pal.accent, pal.wash);
+  };
+  syncPalettes();
+
+  let rect = null;
+  let pointer = null;
+  let near = 0;
+  let pulse = 0;
+  let sweep = 0;
+  let doneBloom = 0;
+  let errorPulse = 0;
+  let actionBurst = 0;
+  let typingEnergy = 0;
+  let streaming = 0;
+  let questionMode = 0;
+  let phase = 0;
+  let raf = 0;
+  let stateResetTimer = 0;
+
+  const updateCursorSpotlight = (pt) => {
+    if (!activeComposer) return;
+    if (!pt) {
+      activeComposer.style.setProperty("--mx", "-320px");
+      activeComposer.style.setProperty("--my", "-320px");
+      return;
+    }
+    const r = activeComposer.getBoundingClientRect();
+    const pad = 120;
+    if (pt.x >= r.left - pad && pt.x <= r.right + pad && pt.y >= r.top - pad && pt.y <= r.bottom + pad) {
+      activeComposer.style.setProperty("--mx", (pt.x - r.left).toFixed(1) + "px");
+      activeComposer.style.setProperty("--my", (pt.y - r.top).toFixed(1) + "px");
+    } else {
+      activeComposer.style.setProperty("--mx", "-320px");
+      activeComposer.style.setProperty("--my", "-320px");
+    }
+  };
+
+  const setComposerState = (kind, autoClearMs = 0) => {
+    clearTimeout(stateResetTimer);
+    if (!activeComposer) return;
+    if (!kind || kind === "idle") {
+      activeComposer.removeAttribute("data-prism-state");
+      if (questionMode === 0 && errorPulse <= 0.02 && prismStage) prismStage.setState({ yieldMode: "none", hasError: false });
+      return;
+    }
+    activeComposer.setAttribute("data-prism-state", kind);
+    if (autoClearMs > 0) {
+      stateResetTimer = setTimeout(() => {
+        if (streaming === 0 && questionMode === 0) setComposerState("idle");
+      }, autoClearMs);
+    }
+  };
+
+  const readRect = () => {
+    const host = dsFindComposer();
+    if (!host) { rect = null; return; }
+    activeComposer = host;
+    host.setAttribute("data-ds-composer", "1");
+    ensurePrismStage(host);
+    const r = host.getBoundingClientRect();
+    rect = { x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(host).borderTopLeftRadius) || 24 };
+  };
+
+  const distToRect = (x, y, r) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w)), Math.max(r.y - y, 0, y - (r.y + r.h)));
+
+  const onMove = (e) => {
+    pointer = { x: e.clientX, y: e.clientY };
+    updateCursorSpotlight(pointer);
+  };
+  const onLeave = (e) => {
+    if (!e || e.relatedTarget) return;
+    pointer = null;
+    updateCursorSpotlight(null);
+  };
+  const onResize = () => { fit(); readRect(); };
+
+  const fireSend = () => {
+    pulse = 1;
+    sweep = 1;
+    errorPulse = 0;
+    questionMode = 0;
+    if (prismStage) {
+      prismStage.notify("send");
+      prismStage.setState({ hasError: false, yieldMode: "none" });
+    }
+    if (typeof onSend === "function") onSend();
+  };
+
+  const onKey = (e) => {
+    if (e.key === "Enter" && !e.shiftKey && e.target && e.target.closest && e.target.closest("[data-ds-composer]")) {
+      fireSend();
+    }
+  };
+  const onInput = (e) => {
+    const f = e.target;
+    if (!f || !(f.tagName === "TEXTAREA" || f.isContentEditable)) return;
+    if (!f.closest || !f.closest("[data-ds-composer]")) return;
+    const text = (f.value || f.textContent || "").trim();
+    typingEnergy = text ? 0.65 : 0;
+    activeComposer && activeComposer.toggleAttribute("data-ds-typing", text.length > 0);
+    if (prismStage) prismStage.notify("activity");
+    const slash = text.match(/^\/([a-z]+)/i);
+    if (slash) {
+      actionBurst = Math.max(actionBurst, 0.45);
+      if (prismStage) prismStage.notify("slash-cmd", { cmd: slash[1] });
+    }
+  };
+  const onClick = (e) => {
+    const t = e.target;
+    if (t && t.closest) {
+      if (t.closest("[data-ds-composer]") && rect && e.clientX > rect.x + rect.w - 74 && e.clientY > rect.y + rect.h - 54) {
+        fireSend();
+      } else if (t.closest('[class*="copy"], button[aria-label*="Copy"], button[aria-label*="Копир"]')) {
+        actionBurst = 0.75;
+        if (prismStage) prismStage.notify("code-copied");
+      } else if (t.closest(".A6Bq1a_trigger")) {
+        actionBurst = 0.7;
+        if (prismStage) prismStage.notify("vial-opened");
+      }
+    }
+  };
+
+  addEventListener("pointermove", onMove, { passive: true });
+  document.addEventListener("pointerleave", onLeave, true);
+  addEventListener("resize", onResize);
+  addEventListener("keydown", onKey, true);
+  addEventListener("input", onInput, true);
+  addEventListener("click", onClick, true);
+
+  // Observe live chat, QuestionComposer (.wnLwla_card), and Error rows (.LOmM4q_turnErrorRow)
+  let watchedHost = null;
+  let prevQuestionOpen = false;
+  let prevErrorCount = 0;
+  let activeConfirmMs = 0;
+  let idleAfterActiveMs = 0;
+
+  const hasActiveDomTurn = () => {
+    const comp = activeComposer || dsFindComposer();
+    if (comp && comp.querySelector('button[data-sending], button[aria-busy="true"], button[aria-label*="Stop" i], button[aria-label*="Останов" i], button[aria-label*="Прерв" i], button[aria-label*="停止" i]')) {
+      return true;
+    }
+    const scope = watchedHost || document;
+    return Boolean(scope.querySelector('[data-streaming], [data-state="running"], [data-state="preparing"]'));
+  };
+
+  const checkLiveEvents = () => {
+    const hasQ = Boolean(document.querySelector(".wnLwla_card, [class*='QuestionComposer'][class*='_card'], [class*='AskQuestionCard']"));
+    if (hasQ && !prevQuestionOpen) {
+      prevQuestionOpen = true;
+      questionMode = 1;
+      streaming = 0;
+      activeConfirmMs = 0;
+      idleAfterActiveMs = 0;
+      doneBloom = 0;
+      errorPulse = 0;
+      actionBurst = 0.8;
+      setComposerState("question");
+      if (prismStage) {
+        prismStage.setState({ streaming: false, hasError: false, yieldMode: "peek" });
+        prismStage.notify("vial-opened");
+        prismStage.triggerDemo("bump");
+      }
+    } else if (!hasQ && prevQuestionOpen) {
+      prevQuestionOpen = false;
+      questionMode = 0;
+      setComposerState("idle");
+      if (prismStage) prismStage.setState({ yieldMode: "none" });
+    }
+
+    const errCount = document.querySelectorAll(".LOmM4q_turnErrorRow, [class*='_turnErrorRow'], [class*='_errorSummary']").length;
+    if (errCount > prevErrorCount) {
+      prevErrorCount = errCount;
+      streaming = 0;
+      activeConfirmMs = 0;
+      idleAfterActiveMs = 0;
+      doneBloom = 0;
+      errorPulse = 1;
+      setComposerState("error", 3200);
+      if (prismStage) {
+        prismStage.setState({ streaming: false, hasError: true, yieldMode: "peek" });
+        prismStage.notify("streamDone", { error: true });
+      }
+    } else if (errCount < prevErrorCount) {
+      prevErrorCount = errCount;
+    }
+  };
+
+  const watch = new MutationObserver(() => {
+    checkLiveEvents();
+  });
+
+  const bodyWatcher = new MutationObserver(checkLiveEvents);
+  bodyWatcher.observe(document.body, { childList: true, subtree: true });
+
+  const attachConv = () => {
+    const host = document.querySelector('[data-slot="conversation.view"]') || document.querySelector('[data-slot="conversation.session"]');
+    if (!host || host === watchedHost) return;
+    watch.disconnect();
+    watchedHost = host;
+    streaming = 0;
+    activeConfirmMs = 0;
+    idleAfterActiveMs = 0;
+    doneBloom = 0;
+    setComposerState("idle");
+    if (prismStage) prismStage.setState({ streaming: false, hasError: false, yieldMode: "none" });
+    watch.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-streaming", "data-state"] });
+  };
+  attachConv();
+
+  const timer = setInterval(() => {
+    attachConv();
+    const runningNow = hasActiveDomTurn();
+    if (runningNow) {
+      idleAfterActiveMs = 0;
+      activeConfirmMs += 100;
+      if (!streaming) {
+        streaming = 1;
+        doneBloom = 0;
+        setComposerState("streaming");
+        if (prismStage) prismStage.setState({ streaming: true, streamTier: dsStore.streamTier, hasError: false, yieldMode: "none" });
+      }
+    } else if (streaming > 0) {
+      idleAfterActiveMs += 100;
+      if (idleAfterActiveMs >= 1200) {
+        streaming = 0;
+        if (activeConfirmMs >= 500 && !questionMode && errorPulse <= 0.02) {
+          doneBloom = 0.85;
+          pulse = Math.max(pulse, 0.55);
+          setComposerState("done", 2200);
+          if (prismStage) {
+            prismStage.setState({ streaming: false, hasError: false, yieldMode: "none" });
+            prismStage.notify("streamDone", { error: false });
+          }
+        } else {
+          setComposerState("idle");
+          if (prismStage) prismStage.setState({ streaming: false, hasError: false, yieldMode: "none" });
+        }
+        activeConfirmMs = 0;
+        idleAfterActiveMs = 0;
+      }
+    }
+  }, 100);
+
+  const BANDS = [10.5, 8.2, 6.4, 4.8, 3.6, 2.5, 1.7, 1.1, 0.8];
+
+  const frame = (ms) => {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (ms - (frame.last || ms)) / 1000);
+    frame.last = ms;
+    if (!stage.isConnected) document.body.appendChild(stage);
+    if (stage.width !== Math.round(innerWidth * dpr) || stage.height !== Math.round(innerHeight * dpr)) fit();
+
+    readRect();
+    pulse = Math.max(0, pulse - dt * 0.85);
+    sweep = Math.max(0, sweep - dt * 0.72);
+    doneBloom = Math.max(0, doneBloom - dt * 0.55);
+    errorPulse = Math.max(0, errorPulse - dt * 0.55);
+    actionBurst = Math.max(0, actionBurst - dt * 1.1);
+    typingEnergy = Math.max(0, typingEnergy - dt * 0.35);
+    phase += dt;
+
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    if (!rect) return;
+
+    near = pointer ? Math.max(0, 1 - distToRect(pointer.x, pointer.y, rect) / 190) : Math.max(0, near - dt * 1.5);
+    const breathe = streaming > 0 ? 0.5 + 0.5 * Math.sin(phase * (2.6 + dsStore.streamTier * 0.45)) : 0;
+    const qBreathe = questionMode > 0 ? 0.45 + 0.55 * Math.sin(phase * 2.5) : 0;
+    const lit = Math.max(near * 0.85, pulse, breathe * 0.7, qBreathe * 0.75, doneBloom * 0.9, errorPulse * 0.9, typingEnergy);
+
+    const path = new Path2D();
+    path.roundRect(rect.x, rect.y, rect.w, rect.h, Math.min(rect.r, rect.h / 2));
+
+    const pal = dsGetPrismPalette();
+    const rimMul = dsStore.rimIntensity;
+    const coreStr = pal.core.join(", ");
+    const washStr = pal.wash.join(", ");
+    const accStr = pal.accent.join(", ");
+
+    g.save();
+    g.strokeStyle = questionMode > 0
+      ? `rgba(245, 158, 11, ${(0.22 + 0.28 * qBreathe).toFixed(3)})`
+      : errorPulse > 0.02
+      ? `rgba(239, 68, 68, ${(0.22 + 0.38 * errorPulse).toFixed(3)})`
+      : `rgba(${coreStr}, ${((pal.isLight ? 0.22 : 0.14) + 0.20 * lit).toFixed(3)})`;
+    g.lineWidth = pal.isLight ? 1.35 : 1.1;
+    g.stroke(path);
+
+    const paintBands = (style, strength, base = 0.045, slope = 0.34, widthScale = 1) => {
+      const scaled = strength * rimMul;
+      for (let i = 0; i < BANDS.length; i++) {
+        const k2 = (i + 1) / BANDS.length;
+        g.save();
+        g.strokeStyle = style;
+        g.lineWidth = BANDS[i] * widthScale;
+        g.globalAlpha = Math.min(1, (base + slope * k2 * k2) * scaled);
+        g.stroke(path);
+        g.restore();
+      }
+    };
+
+    if (pointer) {
+      const gx = rect.x + Math.max(0, Math.min(rect.w, pointer.x - rect.x));
+      const gy = rect.y + Math.max(0, Math.min(rect.h, pointer.y - rect.y));
+      const reach = Math.max(rect.w, rect.h) * (0.18 + 0.09 * near);
+      const gr = Math.max(54, reach);
+      const grad = g.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      const k = 0.72 + 0.38 * lit;
+      grad.addColorStop(0.00, `rgba(255, 255, 255, ${((pal.isLight ? 0.92 : 0.98) * k).toFixed(3)})`);
+      grad.addColorStop(0.18, `rgba(${coreStr}, ${((pal.isLight ? 0.92 : 0.84) * k).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${accStr}, ${((pal.isLight ? 0.64 : 0.52) * k).toFixed(3)})`);
+      grad.addColorStop(0.75, `rgba(${washStr}, ${((pal.isLight ? 0.34 : 0.24) * k).toFixed(3)})`);
+      grad.addColorStop(1.00, `rgba(${washStr}, 0)`);
+      paintBands(grad, 0.82 + 0.35 * near);
+
+      if (prismStage && typeof prismStage.setRimLight === "function") {
+        prismStage.setRimLight({
+          active: near > 0.05 || streaming > 0 || questionMode > 0,
+          localX: gx - rect.x - 14,
+          strength: Math.min(1.4, Math.max(near, pulse, streaming * 0.65, questionMode * 0.7) * rimMul),
+          toneKey: questionMode > 0 ? "amber" : pal.toneKey,
+          dark: !pal.isLight,
+        });
+      }
+    }
+
+    if (typingEnergy > 0.02) {
+      const tx = rect.x + rect.w * 0.3;
+      const tGrad = g.createRadialGradient(tx, rect.y + rect.h * 0.35, 0, tx, rect.y + rect.h * 0.35, rect.w * 0.38);
+      tGrad.addColorStop(0, `rgba(${coreStr}, ${(0.65 * typingEnergy).toFixed(3)})`);
+      tGrad.addColorStop(0.5, `rgba(${washStr}, ${(0.3 * typingEnergy).toFixed(3)})`);
+      tGrad.addColorStop(1, `rgba(${accStr}, 0)`);
+      paintBands(tGrad, typingEnergy * 0.75, 0.03, 0.24, 1.15);
+    }
+
+    if (pulse > 0.01) paintBands(`rgba(${coreStr}, 1)`, pulse * 0.45, 0.04, 0.32, 1.6);
+    if (sweep > 0.01) {
+      const sx1 = rect.x + (1 - sweep) * rect.w;
+      const sx2 = rect.x + sweep * rect.w;
+      for (const [sx, col] of [[sx1, coreStr], [sx2, washStr]]) {
+        const sGrad = g.createRadialGradient(sx, rect.y + rect.h * 0.5, 0, sx, rect.y + rect.h * 0.5, 145);
+        sGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.95 * sweep).toFixed(3)})`);
+        sGrad.addColorStop(0.32, `rgba(${col}, ${(0.66 * sweep).toFixed(3)})`);
+        sGrad.addColorStop(1, `rgba(${accStr}, 0)`);
+        paintBands(sGrad, sweep * 0.9, 0.06, 0.38, 1.45);
+      }
+    }
+
+    if (streaming > 0) {
+      const ox = rect.x + rect.w * (0.5 + 0.48 * Math.cos(phase * (1.8 + dsStore.streamTier * 0.35)));
+      const oy = rect.y + rect.h * (0.5 + 0.5 * Math.sin(phase * (1.8 + dsStore.streamTier * 0.35)));
+      const oGrad = g.createRadialGradient(ox, oy, 0, ox, oy, 180);
+      oGrad.addColorStop(0, `rgba(255, 255, 255, 0.85)`);
+      oGrad.addColorStop(0.3, `rgba(${coreStr}, 0.65)`);
+      oGrad.addColorStop(0.65, `rgba(${washStr}, 0.32)`);
+      oGrad.addColorStop(1, `rgba(${accStr}, 0)`);
+      paintBands(oGrad, 0.72 + 0.25 * breathe, 0.04, 0.28, 1.35);
+    }
+
+    if (doneBloom > 0.01) paintBands(`rgba(78, 209, 126, 1)`, doneBloom * 0.75, 0.04, 0.32, 1.55);
+    if (questionMode > 0) {
+      const qx = rect.x + rect.w * (0.5 + 0.38 * Math.sin(phase * 1.4));
+      const qGrad = g.createRadialGradient(qx, rect.y, 0, qx, rect.y, 200);
+      qGrad.addColorStop(0, `rgba(253, 230, 138, ${(0.88 * (0.55 + 0.45 * qBreathe)).toFixed(3)})`);
+      qGrad.addColorStop(0.45, `rgba(247, 173, 49, ${(0.48 * (0.55 + 0.45 * qBreathe)).toFixed(3)})`);
+      qGrad.addColorStop(1, `rgba(245, 158, 11, 0)`);
+      paintBands(qGrad, 0.8, 0.04, 0.30, 1.45);
+    }
+    if (errorPulse > 0.01) paintBands(`rgba(242, 90, 90, 1)`, errorPulse * 0.85, 0.05, 0.36, 1.6);
+    if (actionBurst > 0.01) {
+      const bx = rect.x + (1 - actionBurst) * rect.w * 0.5;
+      const bGrad = g.createRadialGradient(bx, rect.y + rect.h, 0, bx, rect.y + rect.h, 130);
+      bGrad.addColorStop(0, `rgba(${washStr}, ${(0.9 * actionBurst).toFixed(3)})`);
+      bGrad.addColorStop(1, `rgba(${accStr}, 0)`);
+      paintBands(bGrad, actionBurst * 0.8, 0.04, 0.3, 1.35);
+    }
+    g.restore();
+  };
+  raf = requestAnimationFrame(frame);
+
+  return {
+    stop() {
+      cancelAnimationFrame(raf);
+      clearInterval(timer);
+      clearTimeout(stateResetTimer);
+      watch.disconnect();
+      bodyWatcher.disconnect();
+      removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave, true);
+      removeEventListener("resize", onResize);
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("input", onInput, true);
+      removeEventListener("click", onClick, true);
+      if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (prismHost) { prismHost.remove(); prismHost = null; }
+      stage.remove();
+    },
+    syncPalettes,
+    syncPets() { ensurePrismStage(activeComposer || dsFindComposer()); },
+    fireSend,
+    triggerBurst() { actionBurst = 0.85; },
+  };
+}
