@@ -17,6 +17,14 @@ function dsFindComposer() {
 
 const DS_ORIG_CLAWD = { ...DUAL_RIG.PALETTES.clawd };
 const DS_ORIG_CAT = { ...DUAL_RIG.PALETTES.cat };
+const DS_ORIG_DRAGON = DUAL_RIG.PALETTES.dragon ? { ...DUAL_RIG.PALETTES.dragon } : null;
+const DS_ORIG_WHALE = DUAL_RIG.PALETTES.whale ? { ...DUAL_RIG.PALETTES.whale } : null;
+
+function dsResolveMascotSpec() {
+  const p = dsStore.mascotPreset || "quad";
+  if (p === "whale") return "r:w1";
+  return p;
+}
 
 function dsSyncMascotPalettes(rgbArr, washArr) {
   const [r, g, b] = rgbArr || [77, 107, 254];
@@ -25,13 +33,24 @@ function dsSyncMascotPalettes(rgbArr, washArr) {
     const m = (v, t) => Math.round(v + (t - v) * k);
     return `rgb(${m(c[0], 255)},${m(c[1], 255)},${m(c[2], 255)})`;
   };
+  const blend = (a, c, k) => `rgb(${Math.round(a[0] * (1 - k) + c[0] * k)},${Math.round(a[1] * (1 - k) + c[1] * k)},${Math.round(a[2] * (1 - k) + c[2] * k)})`;
   const darkHex = `rgb(${Math.round(r * 0.64)},${Math.round(g * 0.68)},${Math.round(b * 0.78)})`;
   const mainHex = `rgb(${r},${g},${b})`;
   const hiHex = mix([r, g, b], 0.45);
   const brightHex = mix([r, g, b], 0.78);
-  const catMain = `rgb(${Math.round(r * 0.65 + wr * 0.35)},${Math.round(g * 0.65 + wg * 0.35)},${Math.round(b * 0.65 + wb * 0.35)})`;
+  const catMain = blend([r, g, b], [wr, wg, wb], 0.35);
   Object.assign(DUAL_RIG.PALETTES.clawd, DS_ORIG_CLAWD, { "#": mainHex, s: darkHex, O: mainHex, q: hiHex, Q: brightHex });
   Object.assign(DUAL_RIG.PALETTES.cat, DS_ORIG_CAT, { "#": catMain, s: darkHex, O: catMain, k: mix([wr, wg, wb], 0.45), B: mainHex, q: hiHex, Q: brightHex });
+  if (DS_ORIG_DRAGON && DUAL_RIG.PALETTES.dragon) {
+    const drBody = blend([215, 223, 239], [r, g, b], 0.28);
+    const drShade = blend([149, 161, 194], [wr, wg, wb], 0.32);
+    Object.assign(DUAL_RIG.PALETTES.dragon, DS_ORIG_DRAGON, { "#": drBody, s: drShade, O: drBody, T: mix([wr, wg, wb], 0.35), q: hiHex, Q: brightHex });
+  }
+  if (DS_ORIG_WHALE && DUAL_RIG.PALETTES.whale) {
+    const whBody = blend([r, g, b], [78, 111, 255], 0.38);
+    const whShade = `rgb(${Math.round(r * 0.48)},${Math.round(g * 0.56)},${Math.round(b * 0.80)})`;
+    Object.assign(DUAL_RIG.PALETTES.whale, DS_ORIG_WHALE, { "#": whBody, s: whShade, O: whBody, q: hiHex, Q: brightHex, X: mix([wr, wg, wb], 0.35) });
+  }
 }
 
 function dsMountStage({ onSend } = {}) {
@@ -59,6 +78,8 @@ function dsMountStage({ onSend } = {}) {
       if (prismHost) { prismHost.remove(); prismHost = null; }
       return;
     }
+    const spec = dsResolveMascotSpec();
+    const winter = Boolean(dsStore.mascotWinter);
     if (!prismHost || !prismHost.isConnected || prismHost.parentElement !== composerEl) {
       if (prismStage) { prismStage.dispose(); prismStage = null; }
       if (prismHost) prismHost.remove();
@@ -67,10 +88,16 @@ function dsMountStage({ onSend } = {}) {
       prismHost.setAttribute("aria-hidden", "true");
       composerEl.insertBefore(prismHost, composerEl.firstChild);
       try {
-        prismStage = DUAL_RIG.mountDualMascotStage(prismHost, {});
+        prismStage = DUAL_RIG.mountDualMascotStage(prismHost, {
+          mascot: spec,
+          camp: "deepseek",
+          winter,
+        });
       } catch {
         prismStage = null;
       }
+    } else if (prismStage && typeof prismStage.setState === "function") {
+      prismStage.setState({ mascot: spec, camp: "deepseek", winter });
     }
   };
 
@@ -129,12 +156,35 @@ function dsMountStage({ onSend } = {}) {
     }
   };
 
+  let observedComp = null;
+  let observedCenter = null;
+  const layoutRo = typeof ResizeObserver === "function"
+    ? new ResizeObserver(() => {
+        fit();
+        readRect();
+        if (pointer) updateCursorSpotlight(pointer);
+      })
+    : null;
+
   const readRect = () => {
     const host = dsFindComposer();
     if (!host) { rect = null; return; }
     activeComposer = host;
     host.setAttribute("data-ds-composer", "1");
     ensurePrismStage(host);
+    if (layoutRo) {
+      if (observedComp !== host) {
+        if (observedComp) layoutRo.unobserve(observedComp);
+        layoutRo.observe(host);
+        observedComp = host;
+      }
+      const center = host.closest('.mP3x-q_centerCol, [class*="_centerCol"]');
+      if (center && observedCenter !== center) {
+        if (observedCenter) layoutRo.unobserve(observedCenter);
+        layoutRo.observe(center);
+        observedCenter = center;
+      }
+    }
     const r = host.getBoundingClientRect();
     rect = { x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(host).borderTopLeftRadius) || 24 };
   };
@@ -463,6 +513,7 @@ function dsMountStage({ onSend } = {}) {
       clearTimeout(stateResetTimer);
       watch.disconnect();
       bodyWatcher.disconnect();
+      if (layoutRo) layoutRo.disconnect();
       removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave, true);
       removeEventListener("resize", onResize);

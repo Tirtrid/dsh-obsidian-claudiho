@@ -168,6 +168,21 @@ function dsMountCaret() {
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
 
+  // Recalibrate immediately when sidebars open/close or center column translates horizontally
+  let caretRo = null;
+  if (typeof ResizeObserver === "function") {
+    caretRo = new ResizeObserver(() => {
+      const t = measure();
+      if (t) {
+        x = t.x;
+        y = t.y;
+        h = t.h;
+      }
+    });
+    const center = document.querySelector('.mP3x-q_centerCol, [class*="_centerCol"]') || document.body;
+    caretRo.observe(center);
+  }
+
   const frame = (ms) => {
     raf = requestAnimationFrame(frame);
     if (!caret.isConnected) document.body.appendChild(caret);
@@ -204,6 +219,7 @@ function dsMountCaret() {
   return {
     stop() {
       cancelAnimationFrame(raf);
+      if (caretRo) caretRo.disconnect();
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
       caret.remove();

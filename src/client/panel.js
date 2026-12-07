@@ -63,19 +63,20 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     color: inherit; white-space: nowrap;
   }
   .ds-controls-scroll {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 10px;
   }
   .ds-group {
+    min-width: 0;
     padding: 8px 10px; border-radius: 10px; background: rgba(var(--ds-accent-rgb), 0.05);
     border: 1px solid rgba(var(--ds-prism-core), 0.14);
   }
   .ds-group.ds-span2 { grid-column: 1 / -1; }
   html[data-theme-light="1"] .ds-group { background: rgba(var(--ds-accent-rgb), 0.05); border-color: rgba(var(--ds-accent-rgb), 0.14); }
   .ds-group-title { font-size: 11.5px; font-weight: 600; margin-bottom: 5px; }
-  .ds-mini-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin-top: 3px; }
-  .ds-mini-row label { flex: 0 0 64px; opacity: 0.78; }
-  .ds-mini-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ds-accent-hex); cursor: pointer; }
-  .ds-mini-row b { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; }
+  .ds-mini-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin-top: 3px; min-width: 0; }
+  .ds-mini-row label { flex: 0 0 56px; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ds-mini-row input[type="range"] { flex: 1; min-width: 0; width: 100%; accent-color: var(--ds-accent-hex); cursor: pointer; }
+  .ds-mini-row b { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; white-space: nowrap; }
   .ds-toggles-row { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
   .ds-switch { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; opacity: 0.9; }
   .ds-switch input { accent-color: var(--ds-accent-hex); }
@@ -168,7 +169,18 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     </div>
     <div class="ds-toggles-row">
       <label class="ds-switch"><input id="ds-chk-pets" type="checkbox"/><span data-ds-i18n="chkPets"></span></label>
+      <label class="ds-switch"><input id="ds-chk-winter" type="checkbox"/><span data-ds-i18n="chkWinter"></span></label>
       <label class="ds-switch"><input id="ds-chk-adaptive" type="checkbox"/><span data-ds-i18n="chkAdaptive"></span></label>
+    </div>
+    <div class="ds-mini-row" style="margin:-2px 0 8px">
+      <label style="flex:0 0 auto;font-size:11.5px;opacity:.85" data-ds-i18n="lblMascotPreset"></label>
+      <select class="ds-appearance-select" id="ds-sel-mascot" style="flex:1;min-width:0">
+        <option value="quad" data-ds-i18n="mascotQuad"></option>
+        <option value="quad-minis" data-ds-i18n="mascotQuadMinis"></option>
+        <option value="crab" data-ds-i18n="mascotCrab"></option>
+        <option value="minis" data-ds-i18n="mascotMinis"></option>
+        <option value="whale" data-ds-i18n="mascotWhale"></option>
+      </select>
     </div>
     <div class="ds-grid" id="ds-theme-grid"></div>
   `;
@@ -210,6 +222,8 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
       inp.nextElementSibling.textContent = v + (k.endsWith("Blur") ? "px" : "%");
     });
     panel.querySelector("#ds-chk-pets").checked = dsStore.pets;
+    panel.querySelector("#ds-chk-winter").checked = dsStore.mascotWinter;
+    panel.querySelector("#ds-sel-mascot").value = dsStore.mascotPreset || "quad";
     panel.querySelector("#ds-chk-adaptive").checked = dsStore.adaptive;
   };
 
@@ -224,6 +238,18 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
 
   panel.querySelector("#ds-chk-pets").addEventListener("change", (e) => {
     dsStore.pets = e.target.checked;
+    if (typeof onPets === "function") onPets(dsStore.pets);
+    syncAppearanceCard();
+  });
+  panel.querySelector("#ds-chk-winter").addEventListener("change", (e) => {
+    dsStore.mascotWinter = e.target.checked;
+    dsSave();
+    if (typeof onPets === "function") onPets(dsStore.pets);
+    syncAppearanceCard();
+  });
+  panel.querySelector("#ds-sel-mascot").addEventListener("change", (e) => {
+    dsStore.mascotPreset = e.target.value || "quad";
+    dsSave();
     if (typeof onPets === "function") onPets(dsStore.pets);
     syncAppearanceCard();
   });

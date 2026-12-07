@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dsh-obsidian-claudiho v1.0.0 — устанавливает тему в профиль DeepSeek Harness (macOS / Linux).
+# dsh-obsidian-claudiho v1.1.0 — устанавливает тему в профиль DeepSeek Harness (macOS / Linux).
 # Запуск: bash install.sh [профиль] [--uninstall]
 set -euo pipefail
 
@@ -77,4 +77,4 @@ mkdir -p "$PROFILE_DIR/node_modules"
 rm -rf "$PROFILE_DIR/node_modules/$PKG"
 ln -s "$PLUGIN" "$PROFILE_DIR/node_modules/$PKG"
 
-echo "dsh-obsidian-claudiho v1.0.0 установлен в профиль '$PROFILE'. Перезапусти DeepSeek Harness."
+echo "dsh-obsidian-claudiho v1.1.0 установлен в профиль '$PROFILE'. Перезапусти DeepSeek Harness."

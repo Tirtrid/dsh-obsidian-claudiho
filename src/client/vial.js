@@ -1,50 +1,166 @@
-// Obsidian Prism Sideways Liquid Vial integrated into DeepSeek Harness ContextMeter.
+// Obsidian Prism Physical Liquid Context Vial integrated into DeepSeek Harness ContextMeter.
 
 function dsMountContextVial({ onCompact } = {}) {
-  const VIAL_N = 28;
-  const waves = new Float32Array(VIAL_N);
-  const vels = new Float32Array(VIAL_N);
-  const bubbles = Array.from({ length: 14 }, (_, i) => ({
-    x: 0.06 + ((i * 0.065) % 0.85),
-    y: 0.25 + ((i * 37) % 60) / 100,
-    r: 1.1 + (i % 3) * 0.65,
-    vx: 0.04 + (i % 4) * 0.014,
-    vy: -0.02 - (i % 3) * 0.012,
-  }));
+  const toHex = (rgb) => "#" + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const toF32 = (rgb) => new Float32Array([rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
+
+  // Expose live palette bridge for VIAL_CORE so dark-theme WebGL2 shader adopts every Claudinho/Prism theme.
+  const installSkinBridge = () => {
+    const bridge = {
+      readWpVialState() {
+        const pal = dsGetPrismPalette();
+        if (pal.isLight || !dsStore.adaptive || !dsStore.on) {
+          return { on: false, sig: "off", base: null, glow: null, hex: null, f32: null };
+        }
+        const g0 = pal.core;
+        const g1 = pal.soft;
+        const g2 = pal.wash;
+        const base = pal.accent;
+        const sig = `${dsStore.theme?.id || "d"}|${base.join(",")}|${g0.join(",")}|${g2.join(",")}`;
+        return {
+          on: true,
+          sig,
+          base,
+          glow: [g0, g1, g2],
+          hex: [toHex(g0), toHex(g1), toHex(g2)],
+          f32: { base: toF32(base), g0: toF32(g0), g1: toF32(g1), g2: toF32(g2) },
+        };
+      },
+      invalidateWpCache() {},
+    };
+    window.__agPrismCapsuleSkin = bridge;
+  };
+  installSkinBridge();
 
   let activePanel = null;
   let activeCanvas = null;
-  let activeCtx = null;
-  let fillRatio = 0.23;
-  let sysRatio = 0.28;
-  let toolsRatio = 0.22;
-  let hoverSlice = null;
-  let dragging = false;
-  let lastDragX = null;
-  let lastMs = performance.now();
-  let raf = 0;
+  let vialInst = null;
+  let activePctBadge = null;
+  let triggerCheckTimer = 0;
 
-  function splash(normX, force = 3.6) {
-    const idx = Math.max(1, Math.min(VIAL_N - 2, Math.round(normX * (VIAL_N - 1))));
-    for (let i = -2; i <= 2; i++) {
-      const k = idx + i;
-      if (k >= 0 && k < VIAL_N) vels[k] += force * (1 - Math.abs(i) * 0.3);
+  // Live metrics synchronized both from trigger and open dialog
+  let livePct = 0;       // 0..100
+  let fillRatio = 0.06;  // 0.06..0.95 for VIAL_CORE
+  let maxTokens = 512000;
+  let ratios = [0.22, 0.22, 0.56];
+  let hoveredSlice = -1;
+  let draggingTilt = false;
+  let dragLastX = 0;
+  let raf = 0;
+  let lastMs = performance.now();
+  let lastFillSeen = -1;
+  let dropTimer = 0;
+
+  function parseTokenCount(str) {
+    if (!str) return 0;
+    const m = String(str).replace(/[\s,~≈]/g, "").match(/(\d+(?:[.,]\d+)?)(k|m|тыс|млн)?/i);
+    if (!m) return 0;
+    const num = parseFloat(m[1].replace(",", ".")) || 0;
+    const unit = (m[2] || "").toLowerCase();
+    if (unit === "m" || unit === "млн") return Math.round(num * 1e6);
+    if (unit === "k" || unit === "тыс") return Math.round(num * 1e3);
+    return Math.round(num);
+  }
+
+  function findTrigger() {
+    for (const btn of document.querySelectorAll('button[aria-haspopup="dialog"]')) {
+      if (btn.closest("#ds-panel")) continue;
+      if (btn.classList.contains("A6Bq1a_trigger") || /_trigger\b/.test(btn.className) || btn.querySelector("circle")) {
+        return btn;
+      }
     }
+    return null;
   }
 
   function readLiveRatios(panel) {
-    const pctEl = panel.querySelector('[class*="_percent"], .A6Bq1a_percent, [class*="_headline"]');
-    const txt = (pctEl ? pctEl.textContent : panel.textContent) || "";
-    const m = txt.match(/(\d{1,3})\s*%/);
-    if (m) fillRatio = Math.max(0.06, Math.min(0.98, Number(m[1]) / 100));
+    let parsedPct = null;
 
-    const segs = [...panel.querySelectorAll('[class*="_segment"], .A6Bq1a_segment')];
-    if (segs.length >= 2) {
-      const ws = segs.map((s) => parseFloat(s.style.width) || 0);
-      const sum = ws.reduce((a, b) => a + b, 0) || 1;
-      sysRatio = (ws[0] || 0) / sum;
-      toolsRatio = (ws[1] || 0) / sum;
+    if (panel && panel.isConnected) {
+      // Check exact percentage element first — never match _headline before _percent
+      const pctEl = panel.querySelector('.A6Bq1a_percent, [class*="_percent"]');
+      const pctMatch = pctEl && (pctEl.textContent || "").match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+      if (pctMatch) parsedPct = Number(pctMatch[1]);
+
+      const figEl = panel.querySelector('.A6Bq1a_figures, [class*="_figures"]');
+      if (figEl) {
+        const parts = (figEl.textContent || "").split("/");
+        if (parts.length >= 2) {
+          const usedT = parseTokenCount(parts[0]);
+          const maxT = parseTokenCount(parts[1]);
+          if (maxT > 0) maxTokens = maxT;
+          if (parsedPct === null && maxT > 0 && usedT >= 0) {
+            parsedPct = Math.max(0, Math.min(100, (usedT / maxT) * 100));
+          }
+        }
+      }
+
+      if (parsedPct === null) {
+        const hdr = panel.querySelector('.A6Bq1a_header, [class*="_header"]');
+        const hm = hdr && (hdr.textContent || "").match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+        if (hm) parsedPct = Number(hm[1]);
+      }
+
+      const segs = [...panel.querySelectorAll('.A6Bq1a_segment, [class*="_segment"]')];
+      if (segs.length > 0) {
+        let sSys = 0, sTools = 0, sMsg = 0, unknown = [];
+        for (const seg of segs) {
+          const w = parseFloat(seg.style.width) || 0;
+          const cls = seg.className || "";
+          if (/colorSystem/i.test(cls)) sSys += w;
+          else if (/colorTools/i.test(cls)) sTools += w;
+          else if (/colorMessages/i.test(cls)) sMsg += w;
+          else unknown.push(w);
+        }
+        if (sSys + sTools + sMsg > 0) {
+          const sum = sSys + sTools + sMsg;
+          ratios = [sSys / sum, sTools / sum, sMsg / sum];
+        } else if (unknown.length >= 2) {
+          const sum = unknown.reduce((a, b) => a + b, 0) || 1;
+          ratios = [(unknown[0] || 0) / sum, (unknown[1] || 0) / sum, (unknown[2] || 0) / sum];
+        } else if (unknown.length === 1) {
+          ratios = [0.18, 0.20, 0.62];
+        }
+      } else {
+        const dds = [...panel.querySelectorAll('.A6Bq1a_rows dd, [class*="_rows"] dd')];
+        if (dds.length >= 3) {
+          const vals = dds.slice(0, 3).map((d) => parseTokenCount(d.textContent));
+          const sum = vals[0] + vals[1] + vals[2];
+          if (sum > 0) ratios = [vals[0] / sum, vals[1] / sum, vals[2] / sum];
+        }
+      }
     }
+
+    if (parsedPct === null) {
+      const trig = findTrigger();
+      if (trig) {
+        const tm = (trig.textContent || "").match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+        if (tm) parsedPct = Number(tm[1]);
+        else {
+          const fillCircle = trig.querySelector('.A6Bq1a_fill, circle:nth-of-type(2)');
+          const dash = fillCircle && (fillCircle.getAttribute("stroke-dasharray") || "").split(/\s+/);
+          if (dash && dash.length >= 2 && parseFloat(dash[1]) > 0) {
+            parsedPct = Math.round((parseFloat(dash[0]) / parseFloat(dash[1])) * 100);
+          }
+        }
+      }
+    }
+
+    if (parsedPct !== null && Number.isFinite(parsedPct)) {
+      livePct = Math.max(0, Math.min(100, parsedPct));
+      fillRatio = livePct <= 0 ? 0.06 : Math.max(0.06, Math.min(0.95, livePct / 100));
+    }
+
+    if (activePctBadge) activePctBadge.textContent = `${Math.round(livePct)}%`;
+  }
+
+  function syncTriggerBadge() {
+    const trig = findTrigger();
+    if (!trig) return;
+    readLiveRatios(activePanel);
+    trig.classList.add("ds-vial-trigger");
+    trig.style.setProperty("--ds-vial-pct", String(Math.round(livePct)));
+    if (livePct >= 80) trig.setAttribute("data-ds-crit", "1");
+    else trig.removeAttribute("data-ds-crit");
   }
 
   function hideQuotaLines(panel) {
@@ -56,10 +172,30 @@ function dsMountContextVial({ onCompact } = {}) {
     }
   }
 
+  function resolveVialState() {
+    const pal = dsGetPrismPalette();
+    const toneKey = pal.toneKey === "warm" ? "amber" : pal.toneKey === "default" ? "cobalt" : pal.toneKey;
+    return {
+      isDark: !pal.isLight,
+      lightPreset: dsStore.theme?.id === "prism-alabaster" ? "alabaster" : "crystal",
+      accentTone: toneKey,
+      palette: pal.toneKey === "warm" ? "warm" : "obsidian",
+      camp: dsStore.theme?.id === "claude" ? "claude" : "gemini",
+      critical: livePct >= 80,
+      fill: fillRatio,
+      maxTokens,
+      hoveredSlice,
+      ratios,
+      // Keep gentle liquid shimmer/micro-bubbles active while popover is open so fluid feels alive
+      streaming: true,
+    };
+  }
+
   function enhancePanel(panel) {
     if (!panel || panel.dataset.dsVialReady === "1") return;
-    const bar = panel.querySelector('[class*="_bar"], .A6Bq1a_bar');
-    const rows = panel.querySelector('[class*="_rows"], .A6Bq1a_rows');
+    const bar = panel.querySelector('.A6Bq1a_bar, [class*="_bar"]');
+    const rows = panel.querySelector('.A6Bq1a_rows, [class*="_rows"]');
+    const header = panel.querySelector('.A6Bq1a_header, [class*="_header"]');
     if (!bar && !rows) return;
 
     panel.dataset.dsVialReady = "1";
@@ -67,21 +203,25 @@ function dsMountContextVial({ onCompact } = {}) {
     hideQuotaLines(panel);
     readLiveRatios(panel);
 
-    const well = document.createElement("div");
-    well.className = "ds-vial-well";
-    well.title = dsT("vialWellTip");
-    const canvas = document.createElement("canvas");
-    canvas.className = "ds-vial-canvas";
-    well.appendChild(canvas);
+    const layout = document.createElement("div");
+    layout.className = "ds-vial-layout";
 
-    const anchor = bar || rows;
-    anchor.parentElement.insertBefore(well, anchor);
+    const left = document.createElement("div");
+    left.className = "ds-vial-left";
+    const moveNodes = [header, bar, rows].filter((n) => n && n.parentElement === panel);
+    for (const n of moveNodes) left.appendChild(n);
 
     const footer = document.createElement("div");
     footer.className = "ds-vial-footer";
     const lbl = document.createElement("span");
     lbl.className = "ds-vial-footer-label";
     lbl.textContent = dsT("vialFooterLabel");
+
+    const pctBadge = document.createElement("span");
+    pctBadge.className = "ds-vial-pct-badge";
+    pctBadge.textContent = `${Math.round(livePct)}%`;
+    activePctBadge = pctBadge;
+
     const compactBtn = document.createElement("button");
     compactBtn.type = "button";
     compactBtn.className = "ds-vial-compact-btn";
@@ -89,42 +229,91 @@ function dsMountContextVial({ onCompact } = {}) {
     compactBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      splash(Math.max(0.1, fillRatio), 5.0);
+      if (vialInst) {
+        vialInst.spawnDroplet();
+        vialInst.agitate(2.2);
+      }
       if (typeof onCompact === "function") onCompact();
     });
-    footer.append(lbl, compactBtn);
-    panel.appendChild(footer);
 
-    well.addEventListener("pointerdown", (e) => {
-      dragging = true;
-      const r = well.getBoundingClientRect();
-      lastDragX = (e.clientX - r.left) / Math.max(1, r.width);
-      splash(lastDragX, 4.4);
-    });
-    well.addEventListener("pointermove", (e) => {
-      const r = well.getBoundingClientRect();
-      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-      if (dragging || lastDragX === null || Math.abs(nx - lastDragX) > 0.03) {
-        splash(nx, dragging ? 2.6 : 1.1);
-        lastDragX = nx;
-      }
+    footer.append(lbl, pctBadge, compactBtn);
+    left.appendChild(footer);
+
+    const rail = document.createElement("aside");
+    rail.className = "ds-vial-rail";
+    rail.title = dsT("vialWellTip");
+
+    const canvas = document.createElement("canvas");
+    canvas.className = "ds-vial-canvas";
+    canvas.width = 96;
+    canvas.height = 220;
+    rail.appendChild(canvas);
+
+    layout.append(left, rail);
+    panel.appendChild(layout);
+
+    // Drag to tilt & slosh liquid inside the physical test tube
+    rail.addEventListener("pointerdown", (e) => {
+      draggingTilt = true;
+      dragLastX = e.clientX;
+      if (vialInst) vialInst.wake();
     });
 
-    panel.querySelectorAll('[class*="_segment"], [class*="_row"]').forEach((el, i) => {
+    panel.querySelectorAll('.A6Bq1a_row, [class*="_row"]').forEach((el, i) => {
       el.addEventListener("pointerenter", () => {
-        hoverSlice = i % 3;
-        splash(Math.max(0.08, fillRatio * ((i + 1) / 3)), 2.2);
+        hoveredSlice = i % 3;
+        if (vialInst) {
+          vialInst.agitate(i % 2 === 0 ? 1.15 : -1.15);
+          vialInst.wake();
+        }
       });
-      el.addEventListener("pointerleave", () => { hoverSlice = null; });
+      el.addEventListener("pointerleave", () => {
+        hoveredSlice = -1;
+        if (vialInst) vialInst.wake();
+      });
     });
 
     activePanel = panel;
     activeCanvas = canvas;
-    activeCtx = canvas.getContext("2d");
-    splash(fillRatio, 4.2);
+    lastFillSeen = fillRatio;
+
+    // Start low on open and pour up smoothly to livePct with splash droplet
+    const entryFill = Math.max(0.06, Math.min(fillRatio, fillRatio * 0.22));
+    try {
+      vialInst = VIAL_CORE.mountPhysicalWaterVial(canvas, {
+        isDark: !dsGetPrismPalette().isLight,
+        fill: entryFill,
+        maxTokens,
+        streaming: true,
+        getState: resolveVialState,
+        onWake: () => {},
+      });
+      vialInst.setLevel(fillRatio);
+      vialInst.tilt(0.18);
+      vialInst.agitate(1.45);
+      clearTimeout(dropTimer);
+      dropTimer = setTimeout(() => {
+        if (vialInst && activePanel?.isConnected) vialInst.spawnDroplet();
+      }, 130);
+    } catch {
+      vialInst = null;
+    }
+  }
+
+  function cleanupActive() {
+    clearTimeout(dropTimer);
+    if (vialInst) {
+      try { vialInst.dispose(); } catch {}
+      vialInst = null;
+    }
+    activePanel = null;
+    activeCanvas = null;
+    activePctBadge = null;
+    hoveredSlice = -1;
   }
 
   const scanPanels = () => {
+    syncTriggerBadge();
     for (const p of document.querySelectorAll('[role="dialog"]')) {
       if (p.id === "ds-panel") continue;
       if (p.querySelector('.A6Bq1a_bar, .A6Bq1a_rows, [class*="_bar"] + [class*="_rows"]')) {
@@ -132,157 +321,66 @@ function dsMountContextVial({ onCompact } = {}) {
       }
     }
     if (activePanel && !activePanel.isConnected) {
-      activePanel = null;
-      activeCanvas = null;
-      activeCtx = null;
+      cleanupActive();
     }
   };
 
-  const onUp = () => { dragging = false; lastDragX = null; };
-  addEventListener("pointerup", onUp);
+  const onMoveWin = (e) => {
+    if (!draggingTilt || !vialInst) return;
+    const dx = e.clientX - dragLastX;
+    dragLastX = e.clientX;
+    if (Math.abs(dx) >= 1) {
+      vialInst.impulse(Math.max(-3.2, Math.min(3.2, dx * 0.16)));
+    }
+  };
+  const onUp = () => { draggingTilt = false; };
+  addEventListener("pointermove", onMoveWin, true);
+  addEventListener("pointerup", onUp, true);
 
   const observer = new MutationObserver(scanPanels);
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  triggerCheckTimer = setInterval(syncTriggerBadge, 900);
+  scanPanels();
 
   const loop = (ms) => {
     raf = requestAnimationFrame(loop);
-    if (!activeCanvas || !activeCtx || !activeCanvas.isConnected) {
+    if (!activePanel || !activeCanvas || !activeCanvas.isConnected || !vialInst) {
       lastMs = ms;
       return;
     }
-    const dt = Math.min(0.035, (ms - lastMs) / 1000);
+    const dt = Math.min(0.035, Math.max(0.004, (ms - lastMs) / 1000));
     lastMs = ms;
 
     readLiveRatios(activePanel);
-    const rect = activeCanvas.getBoundingClientRect();
-    if (rect.width < 20 || rect.height < 16) return;
-    const dprV = Math.min(2, devicePixelRatio || 1);
-    const tw = Math.round(rect.width * dprV);
-    const th = Math.round(rect.height * dprV);
-    if (activeCanvas.width !== tw || activeCanvas.height !== th) {
-      activeCanvas.width = tw;
-      activeCanvas.height = th;
+    if (Math.abs(fillRatio - lastFillSeen) > 0.004) {
+      lastFillSeen = fillRatio;
+      vialInst.setLevel(fillRatio);
+      vialInst.spawnDroplet();
+      vialInst.agitate(1.3);
     }
-    const W = rect.width;
-    const H = rect.height;
-    activeCtx.setTransform(dprV, 0, 0, dprV, 0, 0);
-    activeCtx.clearRect(0, 0, W, H);
-
-    for (let i = 0; i < VIAL_N; i++) {
-      const left = i > 0 ? waves[i - 1] : waves[i];
-      const right = i < VIAL_N - 1 ? waves[i + 1] : waves[i];
-      const force = -28 * waves[i] + 19 * (left + right - 2 * waves[i]);
-      vels[i] = (vels[i] + force * dt) * 0.94;
-    }
-    for (let i = 0; i < VIAL_N; i++) waves[i] += vels[i] * dt * 18;
-
-    const pal = dsGetPrismPalette();
-    const isLight = pal.isLight;
-    const padX = 4;
-    const padY = 5;
-    const bw = W - padX * 2;
-    const bh = H - padY * 2;
-    const rad = bh / 2;
-
-    activeCtx.save();
-    activeCtx.beginPath();
-    activeCtx.roundRect(padX, padY, bw, bh, rad);
-    activeCtx.clip();
-
-    activeCtx.fillStyle = isLight ? "rgba(255,255,255,0.58)" : "rgba(4,7,14,0.55)";
-    activeCtx.fillRect(padX, padY, bw, bh);
-
-    const visualFill = Math.max(0.10, fillRatio);
-    const baseFillX = padX + bw * visualFill;
-    const sysX = padX + bw * visualFill * sysRatio;
-    const toolX = padX + bw * visualFill * (sysRatio + toolsRatio);
-
-    const drawFluidWave = (endX, fillStyle) => {
-      activeCtx.beginPath();
-      activeCtx.moveTo(padX, padY);
-      for (let i = 0; i < VIAL_N; i++) {
-        const ky = i / (VIAL_N - 1);
-        const y = padY + ky * bh;
-        const slosh = Math.sin(ms * 0.0024 + ky * 5.2) * 2.2 + waves[i] * 2.1;
-        activeCtx.lineTo(endX + slosh, y);
-      }
-      activeCtx.lineTo(padX, padY + bh);
-      activeCtx.closePath();
-      activeCtx.fillStyle = fillStyle;
-      activeCtx.fill();
-    };
-
-    const gMsg = activeCtx.createLinearGradient(padX, padY, baseFillX + 20, padY + bh);
-    gMsg.addColorStop(0, `rgba(${pal.core.join(",")}, 0.92)`);
-    gMsg.addColorStop(0.65, `rgba(${pal.accent.join(",")}, 0.88)`);
-    gMsg.addColorStop(1, `rgba(${pal.wash.join(",")}, 0.82)`);
-    drawFluidWave(baseFillX, gMsg);
-    drawFluidWave(toolX, `rgba(${pal.wash.join(",")}, ${hoverSlice === 1 ? 0.95 : 0.55})`);
-    drawFluidWave(sysX, `rgba(${pal.core.join(",")}, ${hoverSlice === 0 ? 0.98 : 0.78})`);
-
-    activeCtx.beginPath();
-    for (let i = 0; i < VIAL_N; i++) {
-      const ky = i / (VIAL_N - 1);
-      const y = padY + ky * bh;
-      const slosh = Math.sin(ms * 0.0024 + ky * 5.2) * 2.2 + waves[i] * 2.1;
-      if (i === 0) activeCtx.moveTo(baseFillX + slosh, y);
-      else activeCtx.lineTo(baseFillX + slosh, y);
-    }
-    activeCtx.strokeStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.75)";
-    activeCtx.lineWidth = 1.6;
-    activeCtx.stroke();
-
-    bubbles.forEach((b) => {
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      if (b.x > visualFill * 0.92 || b.y < 0.08) {
-        b.x = 0.02 + Math.random() * Math.max(0.05, visualFill * 0.5);
-        b.y = 0.88;
-      }
-      activeCtx.beginPath();
-      activeCtx.arc(padX + bw * b.x, padY + bh * b.y, b.r, 0, Math.PI * 2);
-      activeCtx.fillStyle = "rgba(255,255,255,0.55)";
-      activeCtx.fill();
-    });
-
-    activeCtx.strokeStyle = isLight ? "rgba(15,23,42,0.22)" : "rgba(255,255,255,0.20)";
-    activeCtx.lineWidth = 1;
-    for (let t = 1; t < 8; t++) {
-      const tx = padX + (bw * t) / 8;
-      const len = t % 2 === 0 ? 7 : 4;
-      activeCtx.beginPath();
-      activeCtx.moveTo(tx, padY + bh);
-      activeCtx.lineTo(tx, padY + bh - len);
-      activeCtx.stroke();
-    }
-
-    const sheen = activeCtx.createLinearGradient(0, padY, 0, padY + bh * 0.45);
-    sheen.addColorStop(0, "rgba(255,255,255,0.32)");
-    sheen.addColorStop(1, "rgba(255,255,255,0)");
-    activeCtx.fillStyle = sheen;
-    activeCtx.fillRect(padX, padY, bw, bh * 0.45);
-    activeCtx.restore();
-
-    activeCtx.beginPath();
-    activeCtx.roundRect(padX, padY, bw, bh, rad);
-    activeCtx.strokeStyle = isLight ? `rgba(${pal.accent.join(",")}, 0.44)` : `rgba(${pal.core.join(",")}, 0.36)`;
-    activeCtx.lineWidth = 1.1;
-    activeCtx.stroke();
+    try {
+      vialInst.step(dt);
+    } catch {}
   };
   raf = requestAnimationFrame(loop);
 
   return {
     stop() {
       cancelAnimationFrame(raf);
+      clearInterval(triggerCheckTimer);
       observer.disconnect();
-      removeEventListener("pointerup", onUp);
+      removeEventListener("pointermove", onMoveWin, true);
+      removeEventListener("pointerup", onUp, true);
+      cleanupActive();
+      if (window.__agPrismCapsuleSkin) delete window.__agPrismCapsuleSkin;
     },
     refreshLocale() {
       if (!activePanel || !activePanel.isConnected) return;
       const lbl = activePanel.querySelector(".ds-vial-footer-label");
-      const well = activePanel.querySelector(".ds-vial-well");
+      const rail = activePanel.querySelector(".ds-vial-rail");
       if (lbl) lbl.textContent = dsT("vialFooterLabel");
-      if (well) well.title = dsT("vialWellTip");
+      if (rail) rail.title = dsT("vialWellTip");
+      if (vialInst) vialInst.wake();
     },
   };
 }
