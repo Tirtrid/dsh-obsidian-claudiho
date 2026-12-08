@@ -1,4 +1,4 @@
-﻿# dsh-obsidian-claudiho v1.1.0 — ставит тему-плагин в профиль DeepSeek Harness.
+﻿# dsh-obsidian-claudiho v1.1.1 — ставит тему-плагин в профиль DeepSeek Harness.
 # Запуск:  powershell -ExecutionPolicy Bypass -File install.ps1
 # Параметры: -Profile desktop (по умолчанию)  -DshHome <путь>  -Uninstall
 
@@ -97,6 +97,6 @@ if ($patch -notmatch [regex]::Escape($pkgName)) {
 New-Item -ItemType Directory -Force (Split-Path $linkPath) | Out-Null
 New-Item -ItemType Junction -Path $linkPath -Target $pluginDir | Out-Null
 
-Write-Host "dsh-obsidian-claudiho v1.1.0 установлен в профиль '$Profile'." -ForegroundColor Green
+Write-Host "dsh-obsidian-claudiho v1.1.1 установлен в профиль '$Profile'." -ForegroundColor Green
 Write-Host "Плагин: $pluginDir"
 Write-Host "Перезапусти DeepSeek Harness. Профиль -> «Обои»."

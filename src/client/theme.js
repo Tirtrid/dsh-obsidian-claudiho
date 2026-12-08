@@ -25,8 +25,20 @@ html {
 }
 html[data-theme-light="1"] { background-color: #eef3fa !important; }
 body { background-color: transparent !important; }
-#root { position: relative; z-index: 1; background: transparent !important; }
+#root { position: relative; z-index: 2; background: transparent !important; }
 #ds-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#ds-window-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(8, 8, 10, var(--ds-chat-veil));
+  -webkit-backdrop-filter: var(--ds-chat-backdrop);
+  backdrop-filter: var(--ds-chat-backdrop);
+}
+html[data-theme-light="1"] #ds-window-layer {
+  background: rgba(255, 255, 255, calc(var(--ds-chat-veil) * 0.92));
+}
 #ds-stage { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 
 /* Base shell tokens mapped dynamically to DeepSea layer variables */
@@ -40,7 +52,7 @@ body {
   --dsw-alias-settings-card-fill: rgba(var(--ds-accent-rgb), 0.07) !important;
   --dsw-specific-bubble: rgba(var(--ds-accent-rgb), 0.14) !important;
   --dsw-specific-bubble-highlight: rgba(var(--ds-accent-rgb), 0.24) !important;
-  --dsw-specific-sidebar-fill: rgba(8, 8, 10, var(--ds-sidebar-veil)) !important;
+  --dsw-specific-sidebar-fill: transparent !important;
   --dsw-specific-sidebar-nav-item-active: rgba(var(--ds-accent-rgb), 0.22) !important;
   --dsw-specific-sidebar-nav-item-active-accent: rgb(var(--ds-prism-core)) !important;
   --dsw-alias-interactive-bg-active: rgba(var(--ds-accent-rgb), 0.20) !important;
@@ -94,7 +106,7 @@ html[data-theme-light="1"] body {
   --dsw-alias-settings-card-fill: rgba(var(--ds-accent-rgb), 0.06) !important;
   --dsw-specific-bubble: rgba(var(--ds-accent-rgb), 0.14) !important;
   --dsw-specific-bubble-highlight: rgba(var(--ds-accent-rgb), 0.20) !important;
-  --dsw-specific-sidebar-fill: rgba(255, 255, 255, calc(var(--ds-sidebar-veil) * 0.92)) !important;
+  --dsw-specific-sidebar-fill: transparent !important;
   --dsw-specific-sidebar-nav-item-active: rgba(var(--ds-accent-rgb), 0.16) !important;
   --dsw-specific-sidebar-nav-item-active-accent: var(--ds-accent-hex) !important;
   --dsw-alias-interactive-bg-active: rgba(var(--ds-accent-rgb), 0.16) !important;
@@ -146,21 +158,21 @@ html[data-theme-light="1"] [class*="_tabActive"]::after {
 }
 
 /* =========================================================================
-   CRITICAL BACKDROP-ROOT FIX:
-   Never put backdrop-filter/mask/transform/opacity/will-change/isolation/
-   rounded-overflow on _frame, _centerCol, _root, or _viewArea!
-   Use .ds-chat-bg-layer inside _centerCol (full height behind header + chat
-   + composer) so chat, sidebar, composer, and code blocks blur #ds-bg cleanly
-   with zero seam or phantom tint.
+   UNIFIED WINDOW + SIDEBAR GLASS LAYER (ZERO SEAMS):
+   #ds-window-layer spans 100vw x 100vh cleanly between #ds-bg (z:0) and
+   #root (z:2), so titlebar, sidebar, chat, rightbar, and bottom row share
+   one continuous backdrop-filter + veil with zero column/header seams.
    ========================================================================= */
 [data-windows-titlebar] .mP3x-q_frame,
 [class*="_frame"].mP3x-q_frame,
+[data-windows-titlebar] .mP3x-q_frame::before,
 [data-windows-titlebar] .mP3x-q_centerCol,
 .mP3x-q_centerCol, [class*="_centerCol"],
 .mP3x-q_mainPanel, [class*="_mainPanel"],
 .mP3x-q_sidebarCol, [class*="_sidebarCol"],
 .wtg9ga_root, [data-slot="sidebar"],
 .mP3x-q_rightbarCol, [class*="_rightbarCol"],
+.mP3x-q_bottomRow, [class*="_bottomRow"],
 .an3WzG_root, .an3WzG_scrollBody, .an3WzG_viewArea, [class*="_viewArea"],
 .an3WzG_composerSeat, [class*="composerSeat"],
 [class*="_emptyTabHost"] {
@@ -173,63 +185,23 @@ html[data-theme-light="1"] [class*="_tabActive"]::after {
   isolation: auto !important;
   will-change: auto !important;
 }
-[data-windows-titlebar] .mP3x-q_frame::before {
-  background: rgba(8, 8, 10, var(--ds-chat-veil)) !important;
-  -webkit-backdrop-filter: var(--ds-chat-backdrop) !important;
-  backdrop-filter: var(--ds-chat-backdrop) !important;
-}
-html[data-theme-light="1"] [data-windows-titlebar] .mP3x-q_frame::before {
-  background: rgba(255, 255, 255, calc(var(--ds-chat-veil) * 0.92)) !important;
+.wtg9ga_scrollFade, [class*="_scrollFade"] {
+  display: none !important;
+  background: transparent !important;
 }
 [data-windows-titlebar] .mP3x-q_centerCol,
-.mP3x-q_centerCol, [class*="_centerCol"] {
+.mP3x-q_centerCol, [class*="_centerCol"],
+.mP3x-q_sidebarCol, [class*="_sidebarCol"] {
   position: relative !important;
   border-radius: 0 !important;
   corner-shape: initial !important;
-  border-left: none !important;
-}
-.mP3x-q_frame:not([data-sidebar-drawer]) .mP3x-q_sidebarCol,
-[class*="_frame"]:not([data-sidebar-drawer]) [class*="_sidebarCol"] {
-  position: relative !important;
+  border: none !important;
 }
 .an3WzG_root,
 .an3WzG_viewArea, [class*="_viewArea"] {
   position: relative !important;
   border-radius: 0 !important;
   border: none !important;
-}
-.ds-chat-bg-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: rgba(8, 8, 10, var(--ds-chat-veil));
-  -webkit-backdrop-filter: var(--ds-chat-backdrop);
-  backdrop-filter: var(--ds-chat-backdrop);
-}
-html[data-theme-light="1"] .ds-chat-bg-layer {
-  background: rgba(255, 255, 255, calc(var(--ds-chat-veil) * 0.92));
-}
-.ds-sidebar-bg-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: rgba(8, 8, 10, var(--ds-sidebar-veil)) !important;
-  -webkit-backdrop-filter: var(--ds-sidebar-backdrop) !important;
-  backdrop-filter: var(--ds-sidebar-backdrop) !important;
-}
-html[data-theme-light="1"] .ds-sidebar-bg-layer {
-  background: rgba(255, 255, 255, calc(var(--ds-sidebar-veil) * 0.92)) !important;
-}
-.mP3x-q_centerCol > :not(.ds-chat-bg-layer),
-[class*="_centerCol"] > :not(.ds-chat-bg-layer),
-.mP3x-q_sidebarCol > :not(.ds-sidebar-bg-layer),
-[class*="_sidebarCol"] > :not(.ds-sidebar-bg-layer),
-.an3WzG_viewArea > :not(.ds-chat-bg-layer),
-[class*="_viewArea"] > :not(.ds-chat-bg-layer) {
-  position: relative;
-  z-index: 1;
 }
 
 /* Remove harsh divider above composer; composer overlaps chat gracefully */
@@ -671,9 +643,9 @@ function dsApplyVars() {
   root.style.setProperty("--ds-chat-backdrop", dsStore.chatBlur > 0 ? `blur(${dsStore.chatBlur}px)` : "none");
   root.style.setProperty("--ds-code-blur", dsStore.codeBlur + "px");
   root.style.setProperty("--ds-code-veil", (dsStore.codeVeil / 100).toFixed(2));
-  root.style.setProperty("--ds-sidebar-blur", dsStore.sidebarBlur + "px");
-  root.style.setProperty("--ds-sidebar-veil", (dsStore.sidebarVeil / 100).toFixed(2));
-  root.style.setProperty("--ds-sidebar-backdrop", dsStore.sidebarBlur > 0 ? `blur(${dsStore.sidebarBlur}px)` : "none");
+  root.style.setProperty("--ds-sidebar-blur", dsStore.chatBlur + "px");
+  root.style.setProperty("--ds-sidebar-veil", (dsStore.chatVeil / 100).toFixed(2));
+  root.style.setProperty("--ds-sidebar-backdrop", dsStore.chatBlur > 0 ? `blur(${dsStore.chatBlur}px)` : "none");
   root.style.setProperty("--ds-menu-blur", dsStore.menuBlur + "px");
   root.style.setProperty("--ds-menu-veil", (dsStore.menuVeil / 100).toFixed(2));
   root.style.setProperty("--ds-blur", dsStore.chatBlur + "px");
@@ -708,40 +680,17 @@ function dsMountBackground({ onVarsChanged } = {}) {
   canvas.setAttribute("aria-hidden", "true");
   document.body.insertBefore(canvas, document.body.firstChild);
 
+  const winLayer = document.createElement("div");
+  winLayer.id = "ds-window-layer";
+  winLayer.setAttribute("aria-hidden", "true");
+  canvas.insertAdjacentElement("afterend", winLayer);
+
   const opt = { cw: 14, ch: 20, ss: 3, dpr: Math.min(1.5, devicePixelRatio || 1) };
   const engine = Renderer(canvas, opt);
   const fit = () => engine.resize(innerWidth, innerHeight);
   fit();
   canvas.style.display = dsStore.on ? "" : "none";
-
-  // Keep .ds-chat-bg-layer (inside _centerCol) and .ds-sidebar-bg-layer (inside _sidebarCol) mounted
-  const mountLayerIn = (host, cls) => {
-    for (const ch of host.children) {
-      if (ch.classList && ch.classList.contains(cls)) return;
-    }
-    const layer = document.createElement("div");
-    layer.className = cls;
-    layer.setAttribute("aria-hidden", "true");
-    host.insertBefore(layer, host.firstChild);
-  };
-  const ensureChatLayer = () => {
-    const centers = document.querySelectorAll('.mP3x-q_centerCol, [class*="_centerCol"]');
-    const targets = centers.length ? centers : document.querySelectorAll('.an3WzG_viewArea, [class*="_viewArea"]');
-    if (centers.length) {
-      for (const va of document.querySelectorAll('.an3WzG_viewArea .ds-chat-bg-layer, [class*="_viewArea"] .ds-chat-bg-layer')) {
-        if (!va.parentElement || (!va.parentElement.matches('.mP3x-q_centerCol, [class*="_centerCol"]'))) {
-          va.remove();
-        }
-      }
-    }
-    for (const host of targets) mountLayerIn(host, "ds-chat-bg-layer");
-    for (const sb of document.querySelectorAll('.mP3x-q_sidebarCol, [class*="_sidebarCol"]')) {
-      mountLayerIn(sb, "ds-sidebar-bg-layer");
-    }
-  };
-  ensureChatLayer();
-  const chatObserver = new MutationObserver(ensureChatLayer);
-  chatObserver.observe(document.body, { childList: true, subtree: true });
+  winLayer.style.display = dsStore.on ? "" : "none";
 
   let raw = null;
   let mouse = null;
@@ -772,6 +721,9 @@ function dsMountBackground({ onVarsChanged } = {}) {
   const loop = (ms) => {
     raf = requestAnimationFrame(loop);
     if (!canvas.isConnected) document.body.insertBefore(canvas, document.body.firstChild);
+    if (!winLayer.isConnected || winLayer.previousElementSibling !== canvas) {
+      canvas.insertAdjacentElement("afterend", winLayer);
+    }
     if (engine.W !== innerWidth || engine.H !== innerHeight) fit();
     if (!dsStore.on) { last = ms; return; }
     if (ms - last < 26) return;
@@ -797,12 +749,11 @@ function dsMountBackground({ onVarsChanged } = {}) {
   return {
     stop() {
       cancelAnimationFrame(raf);
-      chatObserver.disconnect();
       removeEventListener("resize", onResize);
       removeEventListener("mousemove", onMove);
       removeEventListener("mouseout", onOut);
       removeEventListener("pointerdown", onDown, true);
-      document.querySelectorAll(".ds-chat-bg-layer, .ds-sidebar-bg-layer").forEach((n) => n.remove());
+      winLayer.remove();
       style.remove();
       canvas.remove();
     },
@@ -813,6 +764,7 @@ function dsMountBackground({ onVarsChanged } = {}) {
       dsStore.on = id !== DS_OFF;
       if (next) dsStore.theme = next;
       canvas.style.display = dsStore.on ? "" : "none";
+      winLayer.style.display = dsStore.on ? "" : "none";
       if (wasOn && dsStore.on && typeof cx === "number" && typeof cy === "number" && typeof engine.transicao === "function") {
         engine.transicao(cx, cy, (performance.now() - t0) / 1000, 1.1);
       } else {

@@ -157,11 +157,6 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
         <div class="ds-mini-row"><label data-ds-i18n="lblVeil"></label><input data-ds-dial="codeVeil" type="range" min="0" max="85" step="1"/><b></b></div>
       </div>
       <div class="ds-group">
-        <div class="ds-group-title" data-ds-i18n="grpSidebar"></div>
-        <div class="ds-mini-row"><label data-ds-i18n="lblBlur"></label><input data-ds-dial="sidebarBlur" type="range" min="0" max="48" step="1"/><b></b></div>
-        <div class="ds-mini-row"><label data-ds-i18n="lblVeil"></label><input data-ds-dial="sidebarVeil" type="range" min="0" max="85" step="1"/><b></b></div>
-      </div>
-      <div class="ds-group ds-span2">
         <div class="ds-group-title" data-ds-i18n="grpMenu"></div>
         <div class="ds-mini-row"><label data-ds-i18n="lblBlur"></label><input data-ds-dial="menuBlur" type="range" min="0" max="48" step="1"/><b></b></div>
         <div class="ds-mini-row"><label data-ds-i18n="lblVeil"></label><input data-ds-dial="menuVeil" type="range" min="15" max="92" step="1"/><b></b></div>
