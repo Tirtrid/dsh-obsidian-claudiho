@@ -6,7 +6,7 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
   style.id = "ds-panel-style";
   style.textContent = `
   #ds-panel {
-    position: fixed; right: 16px; bottom: 58px; z-index: 1150; width: 472px; max-height: 82vh; overflow: hidden;
+    position: fixed; right: 16px; bottom: 58px; z-index: 1150; width: 492px; max-height: 82vh; overflow: hidden;
     padding: 15px; border-radius: 16px; color: #f2f2f5; font: 13px/1.45 var(--dsw-font-family, system-ui);
     background:
       radial-gradient(120% 100% at 10% 0%, rgba(var(--ds-prism-core), 0.20), transparent 55%),
@@ -80,9 +80,27 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
   .ds-toggles-row { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
   .ds-switch { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; opacity: 0.9; }
   .ds-switch input { accent-color: var(--ds-accent-hex); }
+  .ds-tone-bar {
+    display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 10px;
+    background: rgba(var(--ds-accent-rgb), 0.06); border: 1px solid rgba(var(--ds-prism-core), 0.16);
+    margin: 0 0 8px;
+  }
+  .ds-tone-btn {
+    flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 5px 7px; border-radius: 7px; border: 1px solid transparent; background: transparent;
+    color: inherit; font: 500 11px/1.1 inherit; cursor: pointer; white-space: nowrap; overflow: hidden;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .ds-tone-btn:hover { background: rgba(var(--ds-accent-rgb), 0.12); }
+  .ds-tone-btn[data-active="1"] {
+    background: rgba(var(--ds-accent-rgb), 0.22);
+    border-color: rgba(var(--ds-prism-core), 0.36);
+    font-weight: 600;
+  }
+  .ds-tone-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
   .ds-grid {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
-    overflow-y: auto; max-height: 290px; padding-right: 4px;
+    overflow-y: auto; max-height: 248px; padding-right: 4px;
   }
   .ds-grid::-webkit-scrollbar { width: 5px; }
   .ds-grid::-webkit-scrollbar-thumb { background: rgba(var(--ds-prism-core), 0.25); border-radius: 5px; }
@@ -177,6 +195,13 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
         <option value="whale" data-ds-i18n="mascotWhale"></option>
       </select>
     </div>
+    <div class="ds-tone-bar" id="ds-tone-bar" role="group">
+      <button type="button" class="ds-tone-btn" data-ds-tone="follow"><i class="ds-tone-dot" style="background:#7c98ff;box-shadow:0 0 6px #7c98ff"></i><span data-ds-i18n="toneFollow"></span></button>
+      <button type="button" class="ds-tone-btn" data-ds-tone="cobalt"><i class="ds-tone-dot" style="background:#3186ff;box-shadow:0 0 6px #3186ff"></i><span data-ds-i18n="toneCobalt"></span></button>
+      <button type="button" class="ds-tone-btn" data-ds-tone="iris"><i class="ds-tone-dot" style="background:#8b5cf6;box-shadow:0 0 6px #8b5cf6"></i><span data-ds-i18n="toneIris"></span></button>
+      <button type="button" class="ds-tone-btn" data-ds-tone="amber"><i class="ds-tone-dot" style="background:#f59e0b;box-shadow:0 0 6px #f59e0b"></i><span data-ds-i18n="toneAmber"></span></button>
+      <button type="button" class="ds-tone-btn" data-ds-tone="mono"><i class="ds-tone-dot" style="background:#94a3b8;box-shadow:0 0 6px #94a3b8"></i><span data-ds-i18n="toneMono"></span></button>
+    </div>
     <div class="ds-grid" id="ds-theme-grid"></div>
   `;
   doc.body.appendChild(panel);
@@ -220,6 +245,9 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     panel.querySelector("#ds-chk-winter").checked = dsStore.mascotWinter;
     panel.querySelector("#ds-sel-mascot").value = dsStore.mascotPreset || "quad";
     panel.querySelector("#ds-chk-adaptive").checked = dsStore.adaptive;
+    panel.querySelectorAll("[data-ds-tone]").forEach((b) => {
+      b.setAttribute("data-active", b.dataset.dsTone === (dsStore.accentTone || "follow") ? "1" : "0");
+    });
   };
 
   panel.querySelectorAll("[data-ds-dial]").forEach((inp) => {
@@ -252,6 +280,15 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     dsStore.adaptive = e.target.checked;
     if (typeof onVars === "function") onVars();
     syncAppearanceCard();
+  });
+  panel.querySelectorAll("[data-ds-tone]").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dsStore.accentTone = b.dataset.dsTone || "follow";
+      syncDials();
+      if (typeof onVars === "function") onVars();
+      syncAppearanceCard();
+    });
   });
   panel.querySelector("#ds-btn-reset").addEventListener("click", () => {
     const keepLang = dsStore.langOverride;

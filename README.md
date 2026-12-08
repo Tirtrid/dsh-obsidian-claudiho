@@ -1,4 +1,4 @@
-# dsh-obsidian-claudiho `v1.1.1`
+# dsh-obsidian-claudiho `v1.1.2`
 
 **Obsidian Claudinho** — адаптивная тема-плагин для **DeepSeek Harness (DSH)**, объединяющая в себе живые ASCII-обои, многослойное матовое стекло, реактивную призматическую рамку композера, пиксельных маскотов и жидкостную колбу контекста.
 
@@ -13,7 +13,7 @@
 | :---: | :---: |
 | ![Galaxia Distante](assets/preview-galaxia.png) | ![Jardim Sakura](assets/preview-sakura.png) |
 
-| Koi Pond | Obsidian Caustics + Панель настроек (`v1.1.1`) |
+| Koi Pond | Obsidian Caustics + Панель настроек (`v1.1.2`) |
 | :---: | :---: |
 | ![Koi Pond](assets/preview-koi.png) | ![Obsidian Claudinho Studio](assets/preview-studio.png) |
 
@@ -23,9 +23,10 @@
 
 ---
 
-## Возможности `v1.1.1`
+## Возможности `v1.1.2`
 
-- **22 живых обоев (15 сцен Claudinho + 4 палитры Obsidian Prism + 3 оптических мира Golden Trio из `v1.0.9-beta.9`):** `galaxia`, `claude`, `clouds`, `lagoon`, `koi`, `jelly`, `boats`, `fireflies`, `moonlit`, `lareira`, `chuva`, `sakura`, `aurora`, `codigo`, `arcade`, `prism-obsidian`, `prism-warm`, `prism-crystal`, `prism-alabaster`, `obsidian-caustics`, `liquid-mica`, `daylight-blinds` + режим **«Без обоев»**.
+- **25 живых обоев (15 сцен Claudinho + 5 палитр Obsidian Prism + 5 оптических миров):** `galaxia`, `claude`, `clouds`, `lagoon`, `koi`, `jelly`, `boats`, `fireflies`, `moonlit`, `lareira`, `chuva`, `sakura`, `aurora`, `codigo`, `arcade`, `prism-obsidian`, `prism-warm`, `prism-crystal`, `prism-alabaster`, `prism-monochrome`, `obsidian-caustics`, `liquid-mica`, `daylight-blinds`, `obsidian-facets`, `monolith-meridian` + режим **«Без обоев»**.
+- **Переключатель акцентного тона (`Accent Tone`):** `Follow` (по теме) · `Cobalt` · `Iris` · `Amber` · `Monochrome` — перекрашивает рамку, каретку, маскотов, колбу, кнопки и активные элементы в любом сочетании с обоями.
 - **Единое бесшовное стекло для всего окна (4 слоя):** отдельные ползунки **Блюр (`px`)** и **Затенение (`%`)** для:
   1. Композера (поля ввода)
   2. Окна и боковой панели (единый общий слой `#ds-window-layer` на весь экран без стыков между шапкой, сайдбаром и чатом)
@@ -42,7 +43,7 @@
 
 ### Вариант 1: из релиза (ZIP) или клона репозитория
 
-1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.1.1.zip` (или клонируй репозиторий).
+1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.1.2.zip` (или клонируй репозиторий).
 2. Установи плагин в свой профиль **DeepSeek Harness** (по умолчанию `desktop`):
 
 **Windows (PowerShell):**
@@ -103,7 +104,7 @@ dsh-obsidian-claudiho/
 ├── vendor/          # движок обоев Claudinho и риг маскотов Obsidian Prism
 ├── install.ps1      # установщик для Windows
 ├── install.sh       # установщик для macOS / Linux
-├── package.json     # манифест плагина DSH (v1.1.1)
+├── package.json     # манифест плагина DSH (v1.1.2)
 ├── NOTICE           # атрибуция исходных проектов
 └── LICENSE          # GPL-3.0-only
 ```

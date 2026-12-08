@@ -18,8 +18,16 @@ const DS_V2_DEFAULTS = {
   mascotPreset: "quad",
   mascotWinter: false,
   adaptive: true,
+  accentTone: "follow",
   rimIntensity: 1,
   langOverride: "",
+};
+
+const DS_ACCENT_TONES = {
+  cobalt: { accent: [49, 134, 255], core: [124, 226, 255], wash: [27, 73, 178],  soft: [190, 227, 255], lightAccent: [37, 99, 235],  lightCore: [2, 132, 199],  toneKey: "cobalt" },
+  iris:   { accent: [139, 92, 246], core: [221, 214, 254], wash: [109, 40, 217], soft: [233, 224, 255], lightAccent: [124, 58, 237], lightCore: [147, 51, 234], toneKey: "iris" },
+  amber:  { accent: [245, 158, 11], core: [253, 230, 138], wash: [217, 119, 6],  soft: [254, 243, 199], lightAccent: [217, 119, 6],  lightCore: [180, 83, 9],   toneKey: "amber" },
+  mono:   { accent: [148, 163, 184],core: [226, 232, 240], wash: [100, 116, 139],soft: [241, 245, 249], lightAccent: [71, 85, 105],  lightCore: [51, 65, 85],   toneKey: "mono" },
 };
 
 const DS_THEME_PRISM = {
@@ -45,6 +53,9 @@ const DS_THEME_PRISM = {
   "obsidian-caustics": { core: [124, 204, 255], wash: [155, 114, 203], toneKey: "cobalt" },
   "liquid-mica":       { core: [168, 203, 255], wash: [78, 111, 255],  toneKey: "cobalt" },
   "daylight-blinds":   { core: [180, 125, 58],  wash: [204, 162, 108], toneKey: "amber" },
+  "obsidian-facets":   { core: [164, 208, 255], wash: [155, 114, 203], toneKey: "cobalt" },
+  "monolith-meridian": { core: [148, 210, 255], wash: [217, 101, 112], toneKey: "cobalt" },
+  "prism-monochrome":  { core: [226, 232, 240], wash: [100, 116, 139], toneKey: "mono" },
 };
 
 const DS_I18N = {
@@ -52,7 +63,7 @@ const DS_I18N = {
     panelTitle: "Obsidian Claudinho · Обои и слои",
     dragTip: "Перетащите окно",
     resetBtn: "Сброс",
-    verTag: "v1.1.1",
+    verTag: "v1.1.2",
     grpComposer: "Окно ввода текста (композер)",
     grpChat: "Окно и боковая панель",
     grpCode: "Блоки кода",
@@ -68,6 +79,12 @@ const DS_I18N = {
     mascotMinis: "Дуэт + Мини-крабы",
     mascotWhale: "Кит DeepSeek",
     chkAdaptive: "Адаптивный цвет композера и рамки",
+    lblAccentTone: "Акцентный тон",
+    toneFollow: "По теме",
+    toneCobalt: "Кобальт",
+    toneIris: "Ирис",
+    toneAmber: "Янтарь",
+    toneMono: "Монохром",
     noWallpaper: "Без обоев",
     menuWallpapers: "Обои",
     profileLauncher: "Профиль",
@@ -92,7 +109,7 @@ const DS_I18N = {
     panelTitle: "Obsidian Claudinho · Wallpapers & Layers",
     dragTip: "Drag window",
     resetBtn: "Reset",
-    verTag: "v1.1.1",
+    verTag: "v1.1.2",
     grpComposer: "Message Composer",
     grpChat: "Window & Sidebar",
     grpCode: "Code Blocks",
@@ -108,6 +125,12 @@ const DS_I18N = {
     mascotMinis: "Dual + Mini Crabs",
     mascotWhale: "DeepSeek Whale",
     chkAdaptive: "Theme-Adaptive UI & Rim",
+    lblAccentTone: "Accent Tone",
+    toneFollow: "Follow",
+    toneCobalt: "Cobalt",
+    toneIris: "Iris",
+    toneAmber: "Amber",
+    toneMono: "Monochrome",
     noWallpaper: "No wallpaper",
     menuWallpapers: "Wallpapers",
     profileLauncher: "Profile",
@@ -160,6 +183,16 @@ function dsT(key) {
 
 function dsGetPrismPalette() {
   const isLight = Boolean(dsStore.on && dsStore.theme && dsStore.theme.light);
+  const toneOv = DS_ACCENT_TONES[dsStore.accentTone];
+  if (toneOv) {
+    const accent = isLight ? toneOv.lightAccent : toneOv.accent;
+    const core = isLight ? toneOv.lightCore : toneOv.core;
+    const wash = toneOv.wash;
+    const soft = isLight
+      ? [Math.max(16, Math.round(core[0] * 0.72)), Math.max(16, Math.round(core[1] * 0.72)), Math.max(24, Math.round(core[2] * 0.78))]
+      : toneOv.soft;
+    return { core, wash, accent, soft, toneKey: toneOv.toneKey, isLight };
+  }
   if (!dsStore.adaptive || !dsStore.on || !dsStore.theme) {
     return {
       core: [164, 208, 255],

@@ -560,22 +560,21 @@ html[data-theme-light="1"] .wnLwla_card {
   color: #fbbf24 !important;
 }
 .ds-vial-panel {
-  width: min(372px, calc(100vw - 24px)) !important;
+  width: min(376px, calc(100vw - 24px)) !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 98px;
+  column-gap: 12px;
+  align-items: start;
 }
-.ds-vial-layout {
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-}
-.ds-vial-left {
-  flex: 1;
+.ds-vial-panel > :not(.ds-vial-rail) {
+  grid-column: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
 }
-.ds-vial-rail {
-  flex: 0 0 96px;
+.ds-vial-panel > .ds-vial-rail {
+  grid-column: 2;
+  grid-row: 1 / span 10;
+  align-self: stretch;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -599,6 +598,7 @@ html[data-theme-light="1"] .ds-vial-rail {
   height: 210px;
 }
 .ds-vial-footer {
+  order: 99;
   display: flex;
   align-items: center;
   justify-content: space-between;

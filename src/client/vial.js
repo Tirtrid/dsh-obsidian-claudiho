@@ -1,22 +1,22 @@
 // Obsidian Prism Physical Liquid Context Vial integrated into DeepSeek Harness ContextMeter.
+// Strictly non-invasive to React DOM: never moves, wraps, or removes React-owned child nodes.
 
 function dsMountContextVial({ onCompact } = {}) {
   const toHex = (rgb) => "#" + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const toF32 = (rgb) => new Float32Array([rgb[0] / 255, rgb[1] / 255, rgb[2] / 255]);
 
-  // Expose live palette bridge for VIAL_CORE so dark-theme WebGL2 shader adopts every Claudinho/Prism theme.
   const installSkinBridge = () => {
-    const bridge = {
+    window.__agPrismCapsuleSkin = {
       readWpVialState() {
         const pal = dsGetPrismPalette();
-        if (pal.isLight || !dsStore.adaptive || !dsStore.on) {
+        if (pal.isLight || (!dsStore.adaptive && !DS_ACCENT_TONES[dsStore.accentTone]) || (!dsStore.on && !DS_ACCENT_TONES[dsStore.accentTone])) {
           return { on: false, sig: "off", base: null, glow: null, hex: null, f32: null };
         }
         const g0 = pal.core;
         const g1 = pal.soft;
         const g2 = pal.wash;
         const base = pal.accent;
-        const sig = `${dsStore.theme?.id || "d"}|${base.join(",")}|${g0.join(",")}|${g2.join(",")}`;
+        const sig = `${dsStore.theme?.id || "d"}|${dsStore.accentTone}|${base.join(",")}|${g0.join(",")}|${g2.join(",")}`;
         return {
           on: true,
           sig,
@@ -28,7 +28,6 @@ function dsMountContextVial({ onCompact } = {}) {
       },
       invalidateWpCache() {},
     };
-    window.__agPrismCapsuleSkin = bridge;
   };
   installSkinBridge();
 
@@ -36,20 +35,24 @@ function dsMountContextVial({ onCompact } = {}) {
   let activeCanvas = null;
   let vialInst = null;
   let activePctBadge = null;
-  let triggerCheckTimer = 0;
+  let lastBadgeStr = "";
+  let metricTimer = 0;
+  let scanQueued = 0;
+  let raf = 0;
+  let dropTimer = 0;
 
-  // Live metrics synchronized both from trigger and open dialog
-  let livePct = 0;       // 0..100
-  let fillRatio = 0.06;  // 0.06..0.95 for VIAL_CORE
+  let livePct = 0;
+  let fillRatio = 0.06;
   let maxTokens = 512000;
   let ratios = [0.22, 0.22, 0.56];
   let hoveredSlice = -1;
   let draggingTilt = false;
   let dragLastX = 0;
-  let raf = 0;
   let lastMs = performance.now();
   let lastFillSeen = -1;
-  let dropTimer = 0;
+  let lastTrig = null;
+  let lastTrigPct = "";
+  let lastTrigCrit = "";
 
   function parseTokenCount(str) {
     if (!str) return 0;
@@ -76,7 +79,6 @@ function dsMountContextVial({ onCompact } = {}) {
     let parsedPct = null;
 
     if (panel && panel.isConnected) {
-      // Check exact percentage element first — never match _headline before _percent
       const pctEl = panel.querySelector('.A6Bq1a_percent, [class*="_percent"]');
       const pctMatch = pctEl && (pctEl.textContent || "").match(/(\d{1,3}(?:\.\d+)?)\s*%/);
       if (pctMatch) parsedPct = Number(pctMatch[1]);
@@ -102,7 +104,8 @@ function dsMountContextVial({ onCompact } = {}) {
 
       const segs = [...panel.querySelectorAll('.A6Bq1a_segment, [class*="_segment"]')];
       if (segs.length > 0) {
-        let sSys = 0, sTools = 0, sMsg = 0, unknown = [];
+        let sSys = 0, sTools = 0, sMsg = 0;
+        const unknown = [];
         for (const seg of segs) {
           const w = parseFloat(seg.style.width) || 0;
           const cls = seg.className || "";
@@ -117,8 +120,6 @@ function dsMountContextVial({ onCompact } = {}) {
         } else if (unknown.length >= 2) {
           const sum = unknown.reduce((a, b) => a + b, 0) || 1;
           ratios = [(unknown[0] || 0) / sum, (unknown[1] || 0) / sum, (unknown[2] || 0) / sum];
-        } else if (unknown.length === 1) {
-          ratios = [0.18, 0.20, 0.62];
         }
       } else {
         const dds = [...panel.querySelectorAll('.A6Bq1a_rows dd, [class*="_rows"] dd')];
@@ -150,25 +151,36 @@ function dsMountContextVial({ onCompact } = {}) {
       fillRatio = livePct <= 0 ? 0.06 : Math.max(0.06, Math.min(0.95, livePct / 100));
     }
 
-    if (activePctBadge) activePctBadge.textContent = `${Math.round(livePct)}%`;
+    const badgeStr = `${Math.round(livePct)}%`;
+    if (activePctBadge && badgeStr !== lastBadgeStr) {
+      lastBadgeStr = badgeStr;
+      activePctBadge.textContent = badgeStr;
+    }
   }
 
-  function syncTriggerBadge() {
-    const trig = findTrigger();
-    if (!trig) return;
+  function syncMetrics() {
     readLiveRatios(activePanel);
-    trig.classList.add("ds-vial-trigger");
-    trig.style.setProperty("--ds-vial-pct", String(Math.round(livePct)));
-    if (livePct >= 80) trig.setAttribute("data-ds-crit", "1");
-    else trig.removeAttribute("data-ds-crit");
-  }
-
-  function hideQuotaLines(panel) {
-    for (const el of panel.querySelectorAll("div, p, li, dt, dd, span")) {
-      if (el.children.length > 2) continue;
-      if (/подписк|остат|квот|remaining|subscription|quota/i.test(el.textContent || "")) {
-        el.style.display = "none";
+    const trig = findTrigger();
+    if (trig) {
+      if (!trig.classList.contains("ds-vial-trigger")) trig.classList.add("ds-vial-trigger");
+      const pctStr = String(Math.round(livePct));
+      if (trig !== lastTrig || pctStr !== lastTrigPct) {
+        lastTrig = trig;
+        lastTrigPct = pctStr;
+        trig.style.setProperty("--ds-vial-pct", pctStr);
       }
+      const critStr = livePct >= 80 ? "1" : "0";
+      if (critStr !== lastTrigCrit || trig !== lastTrig) {
+        lastTrigCrit = critStr;
+        if (critStr === "1") trig.setAttribute("data-ds-crit", "1");
+        else trig.removeAttribute("data-ds-crit");
+      }
+    }
+    if (vialInst && Math.abs(fillRatio - lastFillSeen) > 0.004) {
+      lastFillSeen = fillRatio;
+      vialInst.setLevel(fillRatio);
+      vialInst.spawnDroplet();
+      vialInst.agitate(1.3);
     }
   }
 
@@ -186,7 +198,6 @@ function dsMountContextVial({ onCompact } = {}) {
       maxTokens,
       hoveredSlice,
       ratios,
-      // Keep gentle liquid shimmer/micro-bubbles active while popover is open so fluid feels alive
       streaming: true,
     };
   }
@@ -195,22 +206,13 @@ function dsMountContextVial({ onCompact } = {}) {
     if (!panel || panel.dataset.dsVialReady === "1") return;
     const bar = panel.querySelector('.A6Bq1a_bar, [class*="_bar"]');
     const rows = panel.querySelector('.A6Bq1a_rows, [class*="_rows"]');
-    const header = panel.querySelector('.A6Bq1a_header, [class*="_header"]');
     if (!bar && !rows) return;
 
     panel.dataset.dsVialReady = "1";
     panel.classList.add("ds-vial-panel");
-    hideQuotaLines(panel);
     readLiveRatios(panel);
 
-    const layout = document.createElement("div");
-    layout.className = "ds-vial-layout";
-
-    const left = document.createElement("div");
-    left.className = "ds-vial-left";
-    const moveNodes = [header, bar, rows].filter((n) => n && n.parentElement === panel);
-    for (const n of moveNodes) left.appendChild(n);
-
+    // Append-only nodes: NEVER reparent React's header, bar, or rows elements!
     const footer = document.createElement("div");
     footer.className = "ds-vial-footer";
     const lbl = document.createElement("span");
@@ -219,7 +221,8 @@ function dsMountContextVial({ onCompact } = {}) {
 
     const pctBadge = document.createElement("span");
     pctBadge.className = "ds-vial-pct-badge";
-    pctBadge.textContent = `${Math.round(livePct)}%`;
+    lastBadgeStr = `${Math.round(livePct)}%`;
+    pctBadge.textContent = lastBadgeStr;
     activePctBadge = pctBadge;
 
     const compactBtn = document.createElement("button");
@@ -235,9 +238,7 @@ function dsMountContextVial({ onCompact } = {}) {
       }
       if (typeof onCompact === "function") onCompact();
     });
-
     footer.append(lbl, pctBadge, compactBtn);
-    left.appendChild(footer);
 
     const rail = document.createElement("aside");
     rail.className = "ds-vial-rail";
@@ -249,10 +250,9 @@ function dsMountContextVial({ onCompact } = {}) {
     canvas.height = 220;
     rail.appendChild(canvas);
 
-    layout.append(left, rail);
-    panel.appendChild(layout);
+    panel.appendChild(footer);
+    panel.appendChild(rail);
 
-    // Drag to tilt & slosh liquid inside the physical test tube
     rail.addEventListener("pointerdown", (e) => {
       draggingTilt = true;
       dragLastX = e.clientX;
@@ -277,7 +277,6 @@ function dsMountContextVial({ onCompact } = {}) {
     activeCanvas = canvas;
     lastFillSeen = fillRatio;
 
-    // Start low on open and pour up smoothly to livePct with splash droplet
     const entryFill = Math.max(0.06, Math.min(fillRatio, fillRatio * 0.22));
     try {
       vialInst = VIAL_CORE.mountPhysicalWaterVial(canvas, {
@@ -309,20 +308,36 @@ function dsMountContextVial({ onCompact } = {}) {
     activePanel = null;
     activeCanvas = null;
     activePctBadge = null;
+    lastBadgeStr = "";
     hoveredSlice = -1;
   }
 
   const scanPanels = () => {
-    syncTriggerBadge();
+    scanQueued = 0;
+    if (activePanel && !activePanel.isConnected) {
+      cleanupActive();
+    }
     for (const p of document.querySelectorAll('[role="dialog"]')) {
-      if (p.id === "ds-panel") continue;
+      if (p.id === "ds-panel" || p.dataset.dsVialReady === "1") continue;
       if (p.querySelector('.A6Bq1a_bar, .A6Bq1a_rows, [class*="_bar"] + [class*="_rows"]')) {
         enhancePanel(p);
       }
     }
-    if (activePanel && !activePanel.isConnected) {
-      cleanupActive();
+    syncMetrics();
+  };
+
+  const scheduleScan = (mutations) => {
+    if (mutations) {
+      let relevant = false;
+      for (const m of mutations) {
+        const t = m.target;
+        if (t && t.closest && t.closest("#ds-panel, .ds-vial-rail, .ds-vial-footer")) continue;
+        relevant = true;
+        break;
+      }
+      if (!relevant) return;
     }
+    if (!scanQueued) scanQueued = requestAnimationFrame(scanPanels);
   };
 
   const onMoveWin = (e) => {
@@ -337,9 +352,9 @@ function dsMountContextVial({ onCompact } = {}) {
   addEventListener("pointermove", onMoveWin, true);
   addEventListener("pointerup", onUp, true);
 
-  const observer = new MutationObserver(scanPanels);
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-  triggerCheckTimer = setInterval(syncTriggerBadge, 900);
+  const observer = new MutationObserver(scheduleScan);
+  observer.observe(document.body, { childList: true, subtree: true });
+  metricTimer = setInterval(syncMetrics, 450);
   scanPanels();
 
   const loop = (ms) => {
@@ -350,14 +365,6 @@ function dsMountContextVial({ onCompact } = {}) {
     }
     const dt = Math.min(0.035, Math.max(0.004, (ms - lastMs) / 1000));
     lastMs = ms;
-
-    readLiveRatios(activePanel);
-    if (Math.abs(fillRatio - lastFillSeen) > 0.004) {
-      lastFillSeen = fillRatio;
-      vialInst.setLevel(fillRatio);
-      vialInst.spawnDroplet();
-      vialInst.agitate(1.3);
-    }
     try {
       vialInst.step(dt);
     } catch {}
@@ -367,7 +374,8 @@ function dsMountContextVial({ onCompact } = {}) {
   return {
     stop() {
       cancelAnimationFrame(raf);
-      clearInterval(triggerCheckTimer);
+      cancelAnimationFrame(scanQueued);
+      clearInterval(metricTimer);
       observer.disconnect();
       removeEventListener("pointermove", onMoveWin, true);
       removeEventListener("pointerup", onUp, true);

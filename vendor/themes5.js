@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------------------
-// Obsidian Prism v1.0.9-beta.9 Golden Trio Optical Worlds:
-// Obsidian Caustics, Liquid Mica, Daylight Blinds — ported for the ASCII canvas engine.
+// Obsidian Prism v1.0.9-beta.9 Worlds:
+// Obsidian Caustics, Liquid Mica, Daylight Blinds, Obsidian Facets,
+// Monolith Meridian, and Monochrome Obsidian.
 // ---------------------------------------------------------------------------
 
 THEMES.push(
   {
     id: "obsidian-caustics", name: "Obsidian Caustics", light: false,
     grid: "rgba(91,137,214,0.075)", accent: hx("#5B89D6"), shadow: "rgba(0,0,0,0.44)", liftTo: [18, 26, 46],
-    bg(ctx, { W, H, t, k }) {
+    bg(ctx, { W, H, t }) {
       ctx.fillStyle = lin(ctx, 0, 0, W, H, [[0, "#080a10"], [0.55, "#0e1320"], [1, "#121829"]]);
       ctx.fillRect(0, 0, W, H);
       for (let i = 0; i < 4; i++) {
@@ -123,6 +124,117 @@ THEMES.push(
       g.lineWidth = sw;
       g.beginPath(); g.arc(cx, cy + Math.sin(t * 0.9) * 6 * k, r, 0, TAU); g.stroke();
       g.restore();
+    }
+  },
+  {
+    id: "obsidian-facets", name: "Obsidian Facets", light: false,
+    grid: "rgba(148,184,255,0.07)", accent: hx("#4C8DF6"), shadow: "rgba(0,0,0,0.45)", liftTo: [24, 34, 58],
+    bg(ctx, { W, H, t }) {
+      ctx.fillStyle = lin(ctx, 0, 0, W, H, [[0, "#090a0f"], [0.55, "#0d111b"], [1, "#131018"]]);
+      ctx.fillRect(0, 0, W, H);
+      glowAt(ctx, W * 0.34, H * 0.30, Math.min(W, H) * 0.48, "rgba(76,141,246,A)", 0.20);
+      glowAt(ctx, W * 0.72, H * 0.68, Math.min(W, H) * 0.40, "rgba(155,114,203,A)", 0.16 + 0.04 * Math.sin(t));
+    },
+    ambient({ W, H, t, cw, ch }, glyph) {
+      for (let i = 0; i < 12; i++) {
+        const x = ((hash(i, 21) * W + Math.cos(t * 0.25 + i) * 30) % W + W) % W;
+        const y = ((hash(i, 22) * H + t * 9) % H + H) % H;
+        glyph(Math.floor(x / cw), Math.floor(y / ch), i % 2 ? "/" : "+", "rgba(164,208,255,0.34)");
+      }
+    },
+    click(x, y, t, R) { R.add(ripple(x, y, t, { speed: 190, life: 1.2, force: 195, alpha: 0.62 })); },
+    scene(g, env) {
+      const { W, H, t, k } = env;
+      const shards = [
+        { x: W * 0.28, y: H * 0.36, s: 88 * k, c1: "#3b6fd8", c2: "#8ab8ff" },
+        { x: W * 0.66, y: H * 0.48, s: 96 * k, c1: "#6d4cb0", c2: "#9b72cb" },
+        { x: W * 0.46, y: H * 0.70, s: 72 * k, c1: "#2563eb", c2: "#f2b84b" },
+      ];
+      shards.forEach((sh, i) => {
+        const [x, y] = env.body("of_" + i, sh.x, sh.y, "curious", 260 * k, 0.9);
+        g.save();
+        g.translate(x, y);
+        g.rotate(i * 0.8 + t * 0.12);
+        poly(g, [[0, -sh.s], [sh.s * 0.86, sh.s * 0.45], [-sh.s * 0.86, sh.s * 0.45]], sh.c1);
+        poly(g, [[0, -sh.s], [sh.s * 0.86, sh.s * 0.45], [0, sh.s * 0.15]], sh.c2);
+        g.restore();
+      });
+    }
+  },
+  {
+    id: "monolith-meridian", name: "Monolith Meridian", light: false,
+    grid: "rgba(180,205,255,0.065)", accent: hx("#669DF6"), shadow: "rgba(0,0,0,0.44)", liftTo: [20, 28, 46],
+    bg(ctx, { W, H, t }) {
+      ctx.fillStyle = lin(ctx, 0, 0, W, H, [[0, "#07080d"], [0.55, "#0c0f18"], [1, "#131018"]]);
+      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.46);
+      ctx.rotate(-0.27 + Math.sin(t * 0.32) * 0.05);
+      ctx.fillStyle = lin(ctx, -W * 0.32, 0, W * 0.32, 0, [
+        [0, "rgba(76,141,246,0)"],
+        [0.35, "rgba(76,141,246,0.22)"],
+        [0.5, "rgba(155,114,203,0.30)"],
+        [0.7, "rgba(217,101,112,0.18)"],
+        [1, "rgba(242,184,75,0)"],
+      ]);
+      ctx.fillRect(-W * 0.35, -H * 0.8, W * 0.7, H * 1.6);
+      ctx.restore();
+    },
+    ambient({ W, H, t, cw, ch }, glyph) {
+      for (let i = 0; i < 10; i++) {
+        const x = ((hash(i, 25) * W + Math.sin(t * 0.2 + i) * 20) % W + W) % W;
+        const y = ((hash(i, 26) * H + t * 6) % H + H) % H;
+        glyph(Math.floor(x / cw), Math.floor(y / ch), i % 3 ? "+" : "|", "rgba(210,224,255,0.32)");
+      }
+    },
+    click(x, y, t, R) { R.add(ripple(x, y, t, { speed: 170, life: 1.25, force: 180, alpha: 0.56 })); },
+    scene(g, env) {
+      const { W, H, t, k } = env;
+      const [cx, cy] = env.body("mm_0", W * 0.50, H * 0.48, "curious", 240 * k, 0.65);
+      const sw = Math.min(W * 0.14, 144 * k), sh = H * 0.56;
+      rr(g, cx - sw / 2, cy - sh / 2, sw, sh, 12 * k, lin(g, cx, cy - sh / 2, cx, cy + sh / 2, [[0, "#3b5998"], [0.5, "#1f2b46"], [1, "#0d1322"]]));
+      [0.21, 0.33, 0.44].forEach((f, i) => {
+        const r = Math.min(W, H) * f;
+        g.strokeStyle = i === 1 ? "rgba(155,114,203,0.75)" : "rgba(122,167,248,0.68)";
+        g.lineWidth = 7 * k;
+        const a0 = t * (0.28 - i * 0.08) + i * 1.85;
+        g.beginPath(); g.arc(cx, cy, r, a0, a0 + 1.15); g.stroke();
+      });
+    }
+  },
+  {
+    id: "prism-monochrome", name: "Monochrome Obsidian", light: false,
+    grid: "rgba(226,232,240,0.065)", accent: hx("#94A3B8"), shadow: "rgba(0,0,0,0.48)", liftTo: [34, 38, 46],
+    bg(ctx, { W, H, t }) {
+      ctx.fillStyle = lin(ctx, 0, 0, W, H, [[0, "#090a0d"], [0.55, "#121318"], [1, "#0b0c10"]]);
+      ctx.fillRect(0, 0, W, H);
+      glowAt(ctx, W * 0.35 + Math.sin(t * 0.28) * 24, H * 0.36, Math.min(W, H) * 0.44, "rgba(226,232,240,A)", 0.14);
+      glowAt(ctx, W * 0.68, H * 0.66, Math.min(W, H) * 0.38, "rgba(148,163,184,A)", 0.12);
+    },
+    ambient({ W, H, t, cw, ch }, glyph) {
+      for (let i = 0; i < 12; i++) {
+        const x = ((hash(i, 29) * W + Math.sin(t * 0.32 + i) * 32) % W + W) % W;
+        const y = ((hash(i, 30) * H + t * 9) % H + H) % H;
+        glyph(Math.floor(x / cw), Math.floor(y / ch), i % 2 ? "+" : ".", "rgba(226,232,240,0.34)");
+      }
+    },
+    click(x, y, t, R) { R.add(ripple(x, y, t, { speed: 175, life: 1.2, force: 180, alpha: 0.52 })); },
+    scene(g, env) {
+      const { W, H, t, k } = env;
+      const stones = [
+        { x: W * 0.28, y: H * 0.38, s: 78 * k, c1: "#64748b", c2: "#cbd5e1", rot: 0.25 + t * 0.10 },
+        { x: W * 0.68, y: H * 0.42, s: 66 * k, c1: "#475569", c2: "#e2e8f0", rot: -0.35 - t * 0.08 },
+      ];
+      stones.forEach((st, idx) => {
+        const [x, y] = env.body("mn_" + idx, st.x, st.y, "curious", 250 * k, 0.85);
+        g.save();
+        g.translate(x, y);
+        g.rotate(st.rot);
+        poly(g, [[0, -st.s], [st.s * 0.78, 0], [0, st.s * 0.92], [-st.s * 0.78, 0]], st.c1);
+        poly(g, [[0, -st.s], [st.s * 0.78, 0], [0, 0]], st.c2);
+        poly(g, [[0, -st.s * 0.45], [st.s * 0.32, 0], [0, st.s * 0.42], [-st.s * 0.32, 0]], "rgba(255,255,255,0.42)");
+        g.restore();
+      });
     }
   }
 );
