@@ -27,6 +27,9 @@ html[data-theme-light="1"] { background-color: #eef3fa !important; }
 body { background-color: transparent !important; }
 #root { position: relative; z-index: 2; background: transparent !important; }
 #ds-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#ds-ripple-host { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }
+#ds-ripple-glow { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0; }
+#ds-ripple-field { position: relative; display: block; pointer-events: none; z-index: 1; }
 #ds-window-layer {
   position: fixed;
   inset: 0;
@@ -662,6 +665,10 @@ function dsThumb(theme, w = 176, h = 100) {
   canvas.width = w;
   canvas.height = h;
   try {
+    if (theme && theme.ripple && typeof dsDrawRippleThumb === "function") {
+      dsDrawRippleThumb(canvas, theme);
+      return canvas;
+    }
     const mini = Renderer(canvas, { cw: 6, ch: 8, ss: 2, dpr: 1 });
     mini.resize(w, h);
     mini.frame(theme, 0.75, 0.016, null);
@@ -680,17 +687,27 @@ function dsMountBackground({ onVarsChanged } = {}) {
   canvas.setAttribute("aria-hidden", "true");
   document.body.insertBefore(canvas, document.body.firstChild);
 
+  const rippleHost = dsCreateRippleController(canvas);
+
   const winLayer = document.createElement("div");
   winLayer.id = "ds-window-layer";
   winLayer.setAttribute("aria-hidden", "true");
-  canvas.insertAdjacentElement("afterend", winLayer);
+  document.body.insertBefore(winLayer, canvas.nextSibling ? canvas.nextSibling.nextSibling : null);
 
   const opt = { cw: 14, ch: 20, ss: 3, dpr: Math.min(1.5, devicePixelRatio || 1) };
   const engine = Renderer(canvas, opt);
-  const fit = () => engine.resize(innerWidth, innerHeight);
+  const syncLayerVis = () => {
+    const isRip = Boolean(dsStore.on && dsStore.theme && dsStore.theme.ripple);
+    canvas.style.display = dsStore.on && !isRip ? "" : "none";
+    rippleHost.setVisible(isRip, dsStore.theme);
+    winLayer.style.display = dsStore.on ? "" : "none";
+  };
+  const fit = () => {
+    engine.resize(innerWidth, innerHeight);
+    rippleHost.resize(innerWidth, innerHeight);
+  };
   fit();
-  canvas.style.display = dsStore.on ? "" : "none";
-  winLayer.style.display = dsStore.on ? "" : "none";
+  syncLayerVis();
 
   let raw = null;
   let mouse = null;
@@ -701,12 +718,25 @@ function dsMountBackground({ onVarsChanged } = {}) {
 
   const onMove = (e) => {
     raw = { x: e.clientX, y: e.clientY };
-    engine.mark(e.clientX, e.clientY);
+    if (dsStore.on && dsStore.theme && dsStore.theme.ripple) {
+      rippleHost.onMove(e.clientX, e.clientY);
+    } else {
+      engine.mark(e.clientX, e.clientY);
+    }
   };
-  const onOut = (e) => { if (!e.relatedTarget) raw = null; };
+  const onOut = (e) => {
+    if (!e.relatedTarget) {
+      raw = null;
+      rippleHost.onLeave();
+    }
+  };
   const onDown = (e) => {
     if (!dsStore.on) return;
     if (e.target && e.target.closest && e.target.closest("#ds-panel, [role='menu'], [role='dialog'], [data-ds-composer], button")) return;
+    if (dsStore.theme && dsStore.theme.ripple) {
+      rippleHost.onDown(e.clientX, e.clientY);
+      return;
+    }
     const t = (performance.now() - t0) / 1000;
     if (dsStore.theme.click) dsStore.theme.click(e.clientX, e.clientY, t, engine);
     engine.mark(e.clientX, e.clientY);
@@ -721,14 +751,20 @@ function dsMountBackground({ onVarsChanged } = {}) {
   const loop = (ms) => {
     raf = requestAnimationFrame(loop);
     if (!canvas.isConnected) document.body.insertBefore(canvas, document.body.firstChild);
-    if (!winLayer.isConnected || winLayer.previousElementSibling !== canvas) {
-      canvas.insertAdjacentElement("afterend", winLayer);
+    const ripEl = document.getElementById("ds-ripple-host");
+    if (!winLayer.isConnected || winLayer.previousElementSibling !== (ripEl || canvas)) {
+      (ripEl || canvas).insertAdjacentElement("afterend", winLayer);
     }
     if (engine.W !== innerWidth || engine.H !== innerHeight) fit();
     if (!dsStore.on) { last = ms; return; }
-    if (ms - last < 26) return;
+    const isRip = Boolean(dsStore.theme && dsStore.theme.ripple);
+    if (ms - last < (isRip ? 16 : 26)) return;
     const dt = Math.min(0.05, (ms - last) / 1000);
     last = ms;
+    if (isRip) {
+      rippleHost.draw(ms, dt, dsStore.theme);
+      return;
+    }
     const t = (ms - t0) / 1000;
     if (raw) {
       if (!mouse) mouse = { x: raw.x, y: raw.y, vx: 0, vy: 0, speed: 0 };
@@ -753,6 +789,7 @@ function dsMountBackground({ onVarsChanged } = {}) {
       removeEventListener("mousemove", onMove);
       removeEventListener("mouseout", onOut);
       removeEventListener("pointerdown", onDown, true);
+      rippleHost.stop();
       winLayer.remove();
       style.remove();
       canvas.remove();
@@ -763,9 +800,10 @@ function dsMountBackground({ onVarsChanged } = {}) {
       const wasOn = dsStore.on;
       dsStore.on = id !== DS_OFF;
       if (next) dsStore.theme = next;
-      canvas.style.display = dsStore.on ? "" : "none";
-      winLayer.style.display = dsStore.on ? "" : "none";
-      if (wasOn && dsStore.on && typeof cx === "number" && typeof cy === "number" && typeof engine.transicao === "function") {
+      syncLayerVis();
+      if (dsStore.on && dsStore.theme && dsStore.theme.ripple) {
+        rippleHost.burst(cx, cy);
+      } else if (wasOn && dsStore.on && typeof cx === "number" && typeof cy === "number" && typeof engine.transicao === "function") {
         engine.transicao(cx, cy, (performance.now() - t0) / 1000, 1.1);
       } else {
         engine.reset();

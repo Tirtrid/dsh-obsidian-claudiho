@@ -1,4 +1,4 @@
-# dsh-obsidian-claudiho `v1.1.2`
+# dsh-obsidian-claudiho `v1.2.0`
 
 **Obsidian Claudinho** — адаптивная тема-плагин для **DeepSeek Harness (DSH)**, объединяющая в себе живые ASCII-обои, многослойное матовое стекло, реактивную призматическую рамку композера, пиксельных маскотов и жидкостную колбу контекста.
 
@@ -23,15 +23,29 @@
 | :---: | :---: |
 | ![Obsidian Facets](assets/preview-facets.png) | ![Monolith Meridian](assets/preview-meridian.png) |
 
-| Obsidian Caustics + Панель настроек (`v1.1.2`) | Жидкостная колба контекста (WebGL2) |
+| Matrix Prism + Панель настроек (`v1.2.0`) | Жидкостная колба контекста (WebGL2) |
 | :---: | :---: |
 | ![Obsidian Claudinho Studio](assets/preview-studio.png) | ![Physical Context Vial](assets/preview-vial.png) |
 
+| Matrix Monochrome (Obsidian Prism) | Matrix Iris (Obsidian Prism) |
+| :---: | :---: |
+| ![Matrix Monochrome](assets/preview-matrix-mono.png) | ![Matrix Iris](assets/preview-matrix-iris.png) |
+
+| Matrix Amber (Obsidian Prism) | Matrix Neon (Obsidian Prism) |
+| :---: | :---: |
+| ![Matrix Amber](assets/preview-matrix-amber.png) | ![Matrix Neon](assets/preview-matrix-neon.png) |
+
+| Matrix Daylight (Светлая) | |
+| :---: | :---: |
+| ![Matrix Daylight](assets/preview-matrix-daylight.png) | |
+
 ---
 
-## Возможности `v1.1.2`
+## Возможности `v1.2.0`
 
-- **25 живых обоев (15 сцен Claudinho + 5 палитр Obsidian Prism + 5 оптических миров):** `galaxia`, `claude`, `clouds`, `lagoon`, `koi`, `jelly`, `boats`, `fireflies`, `moonlit`, `lareira`, `chuva`, `sakura`, `aurora`, `codigo`, `arcade`, `prism-obsidian`, `prism-warm`, `prism-crystal`, `prism-alabaster`, `prism-monochrome`, `obsidian-caustics`, `liquid-mica`, `daylight-blinds`, `obsidian-facets`, `monolith-meridian` + режим **«Без обоев»**.
+- **34 живых обоев (15 сцен Claudinho + 5 палитр Obsidian Prism + 5 оптических миров + 9 интерактивных WebGL2-матриц Obsidian Prism `Matrix *`):**
+  - **Новое в `v1.2.0` — живые обои из вкладки «New Conversation» Obsidian Prism (`vendor/ripple-core.js`):** плотное поле ASCII-символов с реакцией на курсор, волнами по клику и нижним дот-матрикс сиянием во всех цветах (`Matrix Monochrome`, `Matrix Prism`, `Matrix Cobalt`, `Matrix Iris`, `Matrix Amber`, `Matrix Coral`, `Matrix Neon`, `Matrix Daylight`, `Matrix Alabaster` + динамическая перекраска через **Accent Tone**).
+  - Классические и оптические сцены: `galaxia`, `claude`, `clouds`, `lagoon`, `koi`, `jelly`, `boats`, `fireflies`, `moonlit`, `lareira`, `chuva`, `sakura`, `aurora`, `codigo`, `arcade`, `prism-obsidian`, `prism-warm`, `prism-crystal`, `prism-alabaster`, `prism-monochrome`, `obsidian-caustics`, `liquid-mica`, `daylight-blinds`, `obsidian-facets`, `monolith-meridian` + режим **«Без обоев»**.
 - **Переключатель акцентного тона (`Accent Tone`):** `Follow` (по теме) · `Cobalt` · `Iris` · `Amber` · `Monochrome` — перекрашивает рамку, каретку, маскотов, колбу, кнопки и активные элементы в любом сочетании с обоями.
 - **Единое бесшовное стекло для всего окна (4 слоя):** отдельные ползунки **Блюр (`px`)** и **Затенение (`%`)** для:
   1. Композера (поля ввода)
@@ -49,7 +63,7 @@
 
 ### Вариант 1: из релиза (ZIP) или клона репозитория
 
-1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.1.2.zip` (или клонируй репозиторий).
+1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.2.0.zip` (или клонируй репозиторий).
 2. Установи плагин в свой профиль **DeepSeek Harness** (по умолчанию `desktop`):
 
 **Windows (PowerShell):**

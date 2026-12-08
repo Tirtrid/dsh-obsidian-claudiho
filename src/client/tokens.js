@@ -56,6 +56,15 @@ const DS_THEME_PRISM = {
   "obsidian-facets":   { core: [164, 208, 255], wash: [155, 114, 203], toneKey: "cobalt" },
   "monolith-meridian": { core: [148, 210, 255], wash: [217, 101, 112], toneKey: "cobalt" },
   "prism-monochrome":  { core: [226, 232, 240], wash: [100, 116, 139], toneKey: "mono" },
+  "matrix-mono":       { core: [226, 232, 240], wash: [100, 116, 139], toneKey: "mono" },
+  "matrix-obsidian":   { core: [138, 180, 248], wash: [155, 114, 203], toneKey: "default" },
+  "matrix-cobalt":     { core: [124, 226, 255], wash: [27, 73, 178],   toneKey: "cobalt" },
+  "matrix-iris":       { core: [221, 214, 254], wash: [109, 40, 217],  toneKey: "iris" },
+  "matrix-amber":      { core: [253, 230, 138], wash: [217, 119, 6],   toneKey: "amber" },
+  "matrix-warm":       { core: [246, 189, 140], wash: [217, 119, 87],  toneKey: "warm" },
+  "matrix-neon":       { core: [102, 236, 255], wash: [201, 87, 184],  toneKey: "cobalt" },
+  "matrix-crystal":    { core: [37, 99, 235],   wash: [56, 189, 248],  toneKey: "cobalt" },
+  "matrix-alabaster":  { core: [194, 89, 52],   wash: [217, 119, 6],   toneKey: "warm" },
 };
 
 const DS_I18N = {
@@ -63,7 +72,7 @@ const DS_I18N = {
     panelTitle: "Obsidian Claudinho · Обои и слои",
     dragTip: "Перетащите окно",
     resetBtn: "Сброс",
-    verTag: "v1.1.2",
+    verTag: "v1.2.0",
     grpComposer: "Окно ввода текста (композер)",
     grpChat: "Окно и боковая панель",
     grpCode: "Блоки кода",
@@ -109,7 +118,7 @@ const DS_I18N = {
     panelTitle: "Obsidian Claudinho · Wallpapers & Layers",
     dragTip: "Drag window",
     resetBtn: "Reset",
-    verTag: "v1.1.2",
+    verTag: "v1.2.0",
     grpComposer: "Message Composer",
     grpChat: "Window & Sidebar",
     grpCode: "Code Blocks",

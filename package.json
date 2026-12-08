@@ -1,9 +1,9 @@
 {
   "name": "dsh-obsidian-claudiho",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Obsidian Claudinho v1.0.0 — 19 live ASCII & Prism wallpapers, independent 5-layer frosted glass, theme-adaptive UI/composer/buttons, interactive pixel mascots, sideways liquid context vial, and EN/RU support for DeepSeek Harness.",
+  "description": "Obsidian Claudinho v1.2.0 — 34 live wallpapers (Claudinho ASCII scenes + Obsidian Prism worlds + 9 interactive WebGL2 ASCII Matrix Ripple worlds), unified frosted glass, adaptive UI/composer, pixel mascots, physical liquid context vial, and EN/RU support for DeepSeek Harness.",
   "repository": {
     "type": "git",
     "url": "https://github.com/Tirtrid/dsh-obsidian-claudiho"
