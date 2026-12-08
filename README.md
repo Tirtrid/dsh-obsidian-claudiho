@@ -9,17 +9,23 @@
 
 ## Превью тем (нейтральные скриншоты)
 
+> Скриншоты сняты без приватного контента с профилем стекла **Композер `5px / 0%` · Окно и сайдбар `0px / 0%` · Блоки кода `5px / 17%` · Меню `25px / 78%`**.
+
 | Galaxia Distante | Jardim Sakura (Светлая) |
 | :---: | :---: |
 | ![Galaxia Distante](assets/preview-galaxia.png) | ![Jardim Sakura](assets/preview-sakura.png) |
 
-| Koi Pond | Obsidian Caustics + Панель настроек (`v1.1.2`) |
+| Koi Pond | Daylight Blinds (Светлая) |
 | :---: | :---: |
-| ![Koi Pond](assets/preview-koi.png) | ![Obsidian Claudinho Studio](assets/preview-studio.png) |
+| ![Koi Pond](assets/preview-koi.png) | ![Daylight Blinds](assets/preview-daylight.png) |
 
-| Daylight Blinds (Светлая) | Жидкостная колба контекста (WebGL2) |
+| Obsidian Facets (Тон: Iris) | Monolith Meridian |
 | :---: | :---: |
-| ![Daylight Blinds](assets/preview-daylight.png) | ![Physical Context Vial](assets/preview-vial.png) |
+| ![Obsidian Facets](assets/preview-facets.png) | ![Monolith Meridian](assets/preview-meridian.png) |
+
+| Obsidian Caustics + Панель настроек (`v1.1.2`) | Жидкостная колба контекста (WebGL2) |
+| :---: | :---: |
+| ![Obsidian Claudinho Studio](assets/preview-studio.png) | ![Physical Context Vial](assets/preview-vial.png) |
 
 ---
 
