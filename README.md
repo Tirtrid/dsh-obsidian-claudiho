@@ -1,4 +1,4 @@
-# dsh-obsidian-claudiho `v1.2.0`
+# dsh-obsidian-claudiho `v1.3.0`
 
 **Obsidian Claudinho** — адаптивная тема-плагин для **DeepSeek Harness (DSH)**, объединяющая в себе живые ASCII-обои, многослойное матовое стекло, реактивную призматическую рамку композера, пиксельных маскотов и жидкостную колбу контекста.
 
@@ -33,13 +33,28 @@
 | :---: | :---: |
 | ![Matrix Amber](assets/preview-matrix-amber.png) | ![Matrix Neon](assets/preview-matrix-neon.png) |
 
-| Matrix Daylight (Светлая) | |
+| Matrix Daylight (Светлая) | Busy Studio: Белый дракончик ChatGPT в терминале |
 | :---: | :---: |
-| ![Matrix Daylight](assets/preview-matrix-daylight.png) | |
+| ![Matrix Daylight](assets/preview-matrix-daylight.png) | ![Busy Studio Terminal](assets/preview-busy-command.png) |
+
+| Busy Studio: Бумажные самолётики и листочки воркерам | Busy Studio: Оркестратор уснул, Qwen/Muse/Claude работают |
+| :---: | :---: |
+| ![Busy Studio Paper Planes](assets/preview-busy-plane.png) | ![Busy Studio Delegated Sleep](assets/preview-busy-delegated.png) |
 
 ---
 
-## Возможности `v1.2.0`
+## Возможности `v1.3.0`
+
+- **Busy Studio — живой оркестратор и субагенты под каждую модель (`vendor/busy-studio.js`, `src/client/telemetry.js`):**
+  - Механика сцен и мини-воркеров на базе **[busy-clawd](https://github.com/samyin999/busy-clawd)** (MIT), адаптированная под 6 моделей с сохранением маскотов темы:
+    - **DeepSeek** → Синий Кит (`whale`)
+    - **ChatGPT / OpenAI** → Белый Дракончик (`dragon`)
+    - **Claude / Anthropic** → Оранжевый Краб (`clawd`)
+    - **Gemini / Google** → Фиолетовый Кот (`cat`)
+    - **Qwen** → Синяя Лисичка (`qwen`)
+    - **Muse** → Голубой Glimmer (`muse`)
+  - Главный маскот автоматически перестраивается под выбранную модель, проигрывает сцены инструментов (`command` — клавиатура и терминал, `edit`, `read`, `web`, `reply`, `compact`, `done`, `error`, `idle` с бабочкой/кофе/цветком), запускает мини-воркеров **в облике моделей вызываемых субагентов**, пересылает им **листочки / бумажные самолётики (`plane`)** и может улечься спать с `z Z` на время их работы (при `>5` воркеров включается **Swarm-табло**).
+  - Классические режимы `Quad / Dual / Whale` по-прежнему доступны в выпадающем списке **«Отряд питомцев»**.
 
 - **34 живых обоев (15 сцен Claudinho + 5 палитр Obsidian Prism + 5 оптических миров + 9 интерактивных WebGL2-матриц Obsidian Prism `Matrix *`):**
   - **Новое в `v1.2.0` — живые обои из вкладки «New Conversation» Obsidian Prism (`vendor/ripple-core.js`):** плотное поле ASCII-символов с реакцией на курсор, волнами по клику и нижним дот-матрикс сиянием во всех цветах (`Matrix Monochrome`, `Matrix Prism`, `Matrix Cobalt`, `Matrix Iris`, `Matrix Amber`, `Matrix Coral`, `Matrix Neon`, `Matrix Daylight`, `Matrix Alabaster` + динамическая перекраска через **Accent Tone**).
@@ -61,7 +76,7 @@
 
 ### Вариант 1: из релиза (ZIP) или клона репозитория
 
-1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.2.0.zip` (или клонируй репозиторий).
+1. Скачай и распакуй архив релиза `dsh-obsidian-claudiho-v1.3.0.zip` (или клонируй репозиторий).
 2. Установи плагин в свой профиль **DeepSeek Harness** (по умолчанию `desktop`):
 
 **Windows (PowerShell):**

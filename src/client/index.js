@@ -2,7 +2,7 @@
 
 let dsMounted = null;
 
-function dsBoot() {
+function dsBoot(cordisCtx) {
   if (dsMounted || !document.body) return;
   dsLoad();
   dsApplyVars();
@@ -10,6 +10,7 @@ function dsBoot() {
   let panel = null;
   let stage = null;
   let vial = null;
+  const telemetry = typeof dsCreateTelemetry === "function" ? dsCreateTelemetry(cordisCtx) : null;
 
   const bg = dsMountBackground({
     onVarsChanged: () => {
@@ -19,6 +20,7 @@ function dsBoot() {
   });
 
   stage = dsMountStage({
+    telemetry,
     onSend: () => panel && panel.paint(),
   });
 
@@ -69,12 +71,11 @@ function dsBoot() {
 }
 
 /** Start DeepSea once the shell exists; returns the client plugin cleanup. */
-function apply() {
-  if (document.body) dsBoot();
-  else addEventListener("DOMContentLoaded", dsBoot, { once: true });
+function apply(cordisCtx) {
+  if (document.body) dsBoot(cordisCtx);
+  else addEventListener("DOMContentLoaded", () => dsBoot(cordisCtx), { once: true });
 
   return () => {
-    removeEventListener("DOMContentLoaded", dsBoot);
     if (dsMounted) dsMounted();
   };
 }

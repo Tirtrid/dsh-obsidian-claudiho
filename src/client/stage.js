@@ -21,7 +21,7 @@ const DS_ORIG_DRAGON = DUAL_RIG.PALETTES.dragon ? { ...DUAL_RIG.PALETTES.dragon 
 const DS_ORIG_WHALE = DUAL_RIG.PALETTES.whale ? { ...DUAL_RIG.PALETTES.whale } : null;
 
 function dsResolveMascotSpec() {
-  const p = dsStore.mascotPreset || "quad";
+  const p = dsStore.mascotPreset || "busy-auto";
   if (p === "whale") return "r:w1";
   return p;
 }
@@ -53,7 +53,7 @@ function dsSyncMascotPalettes(rgbArr, washArr) {
   }
 }
 
-function dsMountStage({ onSend } = {}) {
+function dsMountStage({ onSend, telemetry } = {}) {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const stage = document.createElement("canvas");
   stage.id = "ds-stage";
@@ -69,24 +69,44 @@ function dsMountStage({ onSend } = {}) {
 
   let prismHost = null;
   let prismStage = null;
+  let busyStage = null;
   let activeComposer = null;
 
   const ensurePrismStage = (composerEl) => {
     if (!composerEl) return;
     if (!dsStore.pets) {
       if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (busyStage) { busyStage.dispose(); busyStage = null; }
       if (prismHost) { prismHost.remove(); prismHost = null; }
       return;
     }
     const spec = dsResolveMascotSpec();
+    const useBusy = spec === "busy-auto" && typeof BUSY_STUDIO !== "undefined";
     const winter = Boolean(dsStore.mascotWinter);
     if (!prismHost || !prismHost.isConnected || prismHost.parentElement !== composerEl) {
       if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (busyStage) { busyStage.dispose(); busyStage = null; }
       if (prismHost) prismHost.remove();
       prismHost = document.createElement("div");
       prismHost.id = "ds-prism-host";
       prismHost.setAttribute("aria-hidden", "true");
       composerEl.insertBefore(prismHost, composerEl.firstChild);
+    }
+    if (useBusy) {
+      if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (!busyStage) {
+        try {
+          busyStage = BUSY_STUDIO.mountBusyStage(prismHost, { winter, nativeColors: true });
+        } catch {
+          busyStage = null;
+        }
+      } else {
+        busyStage.setState({ winter });
+      }
+      return;
+    }
+    if (busyStage) { busyStage.dispose(); busyStage = null; }
+    if (!prismStage) {
       try {
         prismStage = DUAL_RIG.mountDualMascotStage(prismHost, {
           mascot: spec,
@@ -96,7 +116,7 @@ function dsMountStage({ onSend } = {}) {
       } catch {
         prismStage = null;
       }
-    } else if (prismStage && typeof prismStage.setState === "function") {
+    } else if (typeof prismStage.setState === "function") {
       prismStage.setState({ mascot: spec, camp: "deepseek", winter });
     }
   };
@@ -162,6 +182,7 @@ function dsMountStage({ onSend } = {}) {
     ? new ResizeObserver(() => {
         fit();
         readRect();
+    if (busyStage) busyStage.drawFrame(ms);
         if (pointer) updateCursorSpotlight(pointer);
       })
     : null;
@@ -234,6 +255,7 @@ function dsMountStage({ onSend } = {}) {
     }
   };
   const onClick = (e) => {
+    if (busyStage && busyStage.handleClick(e.clientX, e.clientY)) return;
     const t = e.target;
     if (t && t.closest) {
       if (t.closest("[data-ds-composer]") && rect && e.clientX > rect.x + rect.w - 74 && e.clientY > rect.y + rect.h - 54) {
@@ -337,6 +359,18 @@ function dsMountStage({ onSend } = {}) {
 
   const timer = setInterval(() => {
     attachConv();
+    if (busyStage && telemetry) {
+      const tel = telemetry.poll(activeComposer || dsFindComposer());
+      const pal = dsGetPrismPalette();
+      busyStage.setState({
+        leaderSpecies: tel.leaderSpecies,
+        leaderAct: errorPulse > 0.05 ? "error" : tel.leaderAct,
+        workers: tel.workers,
+        winter: Boolean(dsStore.mascotWinter),
+        adaptiveRgb: pal.accent,
+        nativeColors: true,
+      });
+    }
     const runningNow = hasActiveDomTurn();
     if (runningNow) {
       idleAfterActiveMs = 0;
@@ -379,6 +413,7 @@ function dsMountStage({ onSend } = {}) {
     if (stage.width !== Math.round(innerWidth * dpr) || stage.height !== Math.round(innerHeight * dpr)) fit();
 
     readRect();
+    if (busyStage) busyStage.drawFrame(ms);
     pulse = Math.max(0, pulse - dt * 0.85);
     sweep = Math.max(0, sweep - dt * 0.72);
     doneBloom = Math.max(0, doneBloom - dt * 0.55);
@@ -521,6 +556,7 @@ function dsMountStage({ onSend } = {}) {
       removeEventListener("input", onInput, true);
       removeEventListener("click", onClick, true);
       if (prismStage) { prismStage.dispose(); prismStage = null; }
+      if (busyStage) { busyStage.dispose(); busyStage = null; }
       if (prismHost) { prismHost.remove(); prismHost = null; }
       stage.remove();
     },

@@ -188,6 +188,7 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     <div class="ds-mini-row" style="margin:-2px 0 8px">
       <label style="flex:0 0 auto;font-size:11.5px;opacity:.85" data-ds-i18n="lblMascotPreset"></label>
       <select class="ds-appearance-select" id="ds-sel-mascot" style="flex:1;min-width:0">
+        <option value="busy-auto" data-ds-i18n="mascotBusy"></option>
         <option value="quad" data-ds-i18n="mascotQuad"></option>
         <option value="quad-minis" data-ds-i18n="mascotQuadMinis"></option>
         <option value="crab" data-ds-i18n="mascotCrab"></option>
@@ -243,7 +244,7 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     });
     panel.querySelector("#ds-chk-pets").checked = dsStore.pets;
     panel.querySelector("#ds-chk-winter").checked = dsStore.mascotWinter;
-    panel.querySelector("#ds-sel-mascot").value = dsStore.mascotPreset || "quad";
+    panel.querySelector("#ds-sel-mascot").value = dsStore.mascotPreset || "busy-auto";
     panel.querySelector("#ds-chk-adaptive").checked = dsStore.adaptive;
     panel.querySelectorAll("[data-ds-tone]").forEach((b) => {
       b.setAttribute("data-active", b.dataset.dsTone === (dsStore.accentTone || "follow") ? "1" : "0");
@@ -271,7 +272,7 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     syncAppearanceCard();
   });
   panel.querySelector("#ds-sel-mascot").addEventListener("change", (e) => {
-    dsStore.mascotPreset = e.target.value || "quad";
+    dsStore.mascotPreset = e.target.value || "busy-auto";
     dsSave();
     if (typeof onPets === "function") onPets(dsStore.pets);
     syncAppearanceCard();

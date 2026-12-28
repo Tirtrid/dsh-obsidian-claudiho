@@ -1,9 +1,9 @@
 {
   "name": "dsh-obsidian-claudiho",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
-  "description": "Obsidian Claudinho v1.2.0 — 34 live wallpapers (Claudinho ASCII scenes + Obsidian Prism worlds + 9 interactive WebGL2 ASCII Matrix Ripple worlds), unified frosted glass, adaptive UI/composer, pixel mascots, physical liquid context vial, and EN/RU support for DeepSeek Harness.",
+  "description": "Obsidian Claudinho v1.3.0 — 34 live wallpapers, Busy Studio model-aware mascots (DeepSeek Whale, ChatGPT White Dragon, Claude Crab, Gemini Cat, Qwen Blue Fox, Muse Glimmer) with live subagent workers, paper planes & tool scenes, unified frosted glass, physical liquid context vial, and EN/RU support for DeepSeek Harness.",
   "repository": {
     "type": "git",
     "url": "https://github.com/Tirtrid/dsh-obsidian-claudiho"
