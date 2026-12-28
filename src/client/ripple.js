@@ -82,23 +82,27 @@ function dsCreateRippleController(anchorCanvas) {
   let carry = 0;
   const aura = { x: 0, y: 0, radius: 240, strength: 0, active: false };
 
+  const getRc = () => (typeof getRippleCore === "function" ? getRippleCore() : (typeof RIPPLE_CORE !== "undefined" ? RIPPLE_CORE : null));
+
   function ensureEngines(w, h) {
-    const cw = RIPPLE_CORE.RIPPLE.cellWidth;
-    const ch = RIPPLE_CORE.RIPPLE.cellHeight;
+    const rc = getRc();
+    if (!rc) return;
+    const cw = rc.RIPPLE.cellWidth;
+    const ch = rc.RIPPLE.cellHeight;
     const nc = Math.max(8, Math.ceil(w / cw));
     const nr = Math.max(6, Math.ceil(h / ch));
     const dpr = Math.min(1.5, devicePixelRatio || 1);
     const glowDpr = Math.min(1.25, devicePixelRatio || 1);
 
     if (!glow) {
-      glow = RIPPLE_CORE.mountBrandHorizonGlow(glowCanvas, {
+      glow = rc.mountBrandHorizonGlow(glowCanvas, {
         prefer2D: false,
         width: w,
         height: h,
         dpr: glowDpr,
       });
       if (glow && glow.mode === "none") {
-        glow = RIPPLE_CORE.mountBrandHorizonGlow(glowCanvas, { prefer2D: true, width: w, height: h, dpr: glowDpr });
+        glow = rc.mountBrandHorizonGlow(glowCanvas, { prefer2D: true, width: w, height: h, dpr: glowDpr });
       }
       if (glow && glow.resize) glow.resize(w, h, glowDpr);
     } else if (curW !== w || curH !== h) {
@@ -106,7 +110,7 @@ function dsCreateRippleController(anchorCanvas) {
     }
 
     if (!waves || nc !== cols || nr !== rows) {
-      waves = RIPPLE_CORE.createWaveField(nc, nr);
+      waves = rc.createWaveField(nc, nr);
       cols = nc;
       rows = nr;
       fieldCanvas.style.width = nc * cw + "px";
@@ -114,9 +118,9 @@ function dsCreateRippleController(anchorCanvas) {
       fieldCanvas.width = Math.max(1, Math.round(nc * cw * dpr));
       fieldCanvas.height = Math.max(1, Math.round(nr * ch * dpr));
       if (!field) {
-        field = RIPPLE_CORE.createGlyphField(fieldCanvas, nc, nr, waves, { prefer2D: false });
+        field = rc.createGlyphField(fieldCanvas, nc, nr, waves, { prefer2D: false });
         if (field && field.mode === "none") {
-          field = RIPPLE_CORE.createGlyphField(fieldCanvas, nc, nr, waves, { prefer2D: true });
+          field = rc.createGlyphField(fieldCanvas, nc, nr, waves, { prefer2D: true });
         }
       } else {
         field.resize(nc, nr, waves, dpr);
@@ -208,13 +212,16 @@ function dsCreateRippleController(anchorCanvas) {
           carry += dist;
           if (carry >= 36) {
             carry = Math.min(20, carry - 36);
-            const cw = RIPPLE_CORE.RIPPLE.cellWidth;
-            const ch = RIPPLE_CORE.RIPPLE.cellHeight;
-            waves.skimmer(
-              Math.floor(x / cw),
-              Math.floor(y / ch),
-              Math.min(1, Math.max(0.08, (speed - 180) / 1700))
-            );
+            const rc = getRc();
+            if (rc) {
+              const cw = rc.RIPPLE.cellWidth;
+              const ch = rc.RIPPLE.cellHeight;
+              waves.skimmer(
+                Math.floor(x / cw),
+                Math.floor(y / ch),
+                Math.min(1, Math.max(0.08, (speed - 180) / 1700))
+              );
+            }
           }
         } else {
           carry *= 0.85;
@@ -234,9 +241,10 @@ function dsCreateRippleController(anchorCanvas) {
       aura.strength = 0;
     },
     onDown(x, y) {
-      if (!active || !waves) return;
-      const cw = RIPPLE_CORE.RIPPLE.cellWidth;
-      const ch = RIPPLE_CORE.RIPPLE.cellHeight;
+      const rc = getRc();
+      if (!active || !waves || !rc) return;
+      const cw = rc.RIPPLE.cellWidth;
+      const ch = rc.RIPPLE.cellHeight;
       waves.disturb(Math.floor(x / cw), Math.floor(y / ch), {
         amplitudeScale: 1.25,
         radiusScale: 1.15,

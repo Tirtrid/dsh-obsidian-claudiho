@@ -265,7 +265,9 @@ function dsLoad() {
       }
       if (localStorage.getItem(DS_PETS_KEY) === "off") dsStore.pets = false;
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[DSH-Theme] dsLoad failed:", err);
+  }
 }
 
 function dsSave() {
@@ -275,5 +277,7 @@ function dsSave() {
     localStorage.setItem(DS_V2_KEY, JSON.stringify(payload));
     localStorage.setItem(DS_THEME_KEY, payload.themeId);
     localStorage.setItem(DS_PETS_KEY, dsStore.pets ? "on" : "off");
-  } catch {}
+  } catch (err) {
+    console.warn("[DSH-Theme] dsSave failed:", err);
+  }
 }

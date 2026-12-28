@@ -470,7 +470,6 @@ html[data-theme-light="1"] .A6Bq1a_trigger:hover {
 }
 [data-ds-composer][data-prism-state="question"] #ds-prism-host,
 [data-ds-composer][data-prism-state="error"] #ds-prism-host {
-  z-index: 4;
   transform: translateY(5px);
 }
 .ag-v2-mascot-actor {
@@ -672,7 +671,9 @@ function dsThumb(theme, w = 176, h = 100) {
     const mini = Renderer(canvas, { cw: 6, ch: 8, ss: 2, dpr: 1 });
     mini.resize(w, h);
     mini.frame(theme, 0.75, 0.016, null);
-  } catch {}
+  } catch (err) {
+    console.warn("[DSH-Theme] dsThumb failed:", err);
+  }
   return canvas;
 }
 

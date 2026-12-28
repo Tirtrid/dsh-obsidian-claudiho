@@ -21,14 +21,16 @@ function unwrapUmdFactory(raw, fnExpr) {
   throw new Error("UMD header not found");
 }
 
-const rig = `const DUAL_RIG = (function (G) {${unwrapUmdFactory(await read("../vendor/prism-mascots.js"), "window")}`;
+const dsLazyHelper = `function dsLazy(init) { let v; let ok = false; return () => { if (!ok) { ok = true; v = init(); } return v; }; }`;
+const rig = `const getDualRig = dsLazy(() => { return (function (G) {${unwrapUmdFactory(await read("../vendor/prism-mascots.js"), "window")}});`;
 const busyStudio = `const BUSY_STUDIO = (function () {${unwrapUmdFactory(await read("../vendor/busy-studio.js"), "")}`;
-const vialCore = `const VIAL_CORE = (function (G, cjsSkin) {${unwrapUmdFactory(await read("../vendor/vial-core.js"), "window, null")}`;
-const rippleCore = `const RIPPLE_CORE = (function () {${unwrapUmdFactory(await read("../vendor/ripple-core.js"), "")}`;
+const vialCore = `const getVialCore = dsLazy(() => { return (function (G, cjsSkin) {${unwrapUmdFactory(await read("../vendor/vial-core.js"), "window, null")}});`;
+const rippleCore = `const getRippleCore = dsLazy(() => { return (function () {${unwrapUmdFactory(await read("../vendor/ripple-core.js"), "")}});`;
 const winterDecorRaw = await read("../vendor/mascot-winter-decor.js");
 const winterDecor = `(function (module, exports) {\n${winterDecorRaw}\n})({ exports: {} }, {});`;
 
 const body = [
+  dsLazyHelper,
   await read("../vendor/engine.js"),
   await read("../vendor/themes.js"),
   await read("../vendor/themes2.js"),

@@ -15,10 +15,22 @@ function dsFindComposer() {
   return null;
 }
 
-const DS_ORIG_CLAWD = { ...DUAL_RIG.PALETTES.clawd };
-const DS_ORIG_CAT = { ...DUAL_RIG.PALETTES.cat };
-const DS_ORIG_DRAGON = DUAL_RIG.PALETTES.dragon ? { ...DUAL_RIG.PALETTES.dragon } : null;
-const DS_ORIG_WHALE = DUAL_RIG.PALETTES.whale ? { ...DUAL_RIG.PALETTES.whale } : null;
+let dsOrigPalettes = null;
+
+function dsResolveDualRig() {
+  const rig = typeof getDualRig === "function"
+    ? getDualRig()
+    : (typeof DUAL_RIG !== "undefined" ? DUAL_RIG : null);
+  if (rig && !dsOrigPalettes) {
+    dsOrigPalettes = {
+      clawd: { ...rig.PALETTES.clawd },
+      cat: { ...rig.PALETTES.cat },
+      dragon: rig.PALETTES.dragon ? { ...rig.PALETTES.dragon } : null,
+      whale: rig.PALETTES.whale ? { ...rig.PALETTES.whale } : null,
+    };
+  }
+  return rig;
+}
 
 function dsResolveMascotSpec() {
   const p = dsStore.mascotPreset || "busy-auto";
@@ -27,6 +39,9 @@ function dsResolveMascotSpec() {
 }
 
 function dsSyncMascotPalettes(rgbArr, washArr) {
+  if (dsResolveMascotSpec() === "busy-auto") return;
+  const rig = dsResolveDualRig();
+  if (!rig || !dsOrigPalettes) return;
   const [r, g, b] = rgbArr || [77, 107, 254];
   const [wr, wg, wb] = washArr || [144, 176, 255];
   const mix = (c, k) => {
@@ -39,17 +54,17 @@ function dsSyncMascotPalettes(rgbArr, washArr) {
   const hiHex = mix([r, g, b], 0.45);
   const brightHex = mix([r, g, b], 0.78);
   const catMain = blend([r, g, b], [wr, wg, wb], 0.35);
-  Object.assign(DUAL_RIG.PALETTES.clawd, DS_ORIG_CLAWD, { "#": mainHex, s: darkHex, O: mainHex, q: hiHex, Q: brightHex });
-  Object.assign(DUAL_RIG.PALETTES.cat, DS_ORIG_CAT, { "#": catMain, s: darkHex, O: catMain, k: mix([wr, wg, wb], 0.45), B: mainHex, q: hiHex, Q: brightHex });
-  if (DS_ORIG_DRAGON && DUAL_RIG.PALETTES.dragon) {
+  Object.assign(rig.PALETTES.clawd, dsOrigPalettes.clawd, { "#": mainHex, s: darkHex, O: mainHex, q: hiHex, Q: brightHex });
+  Object.assign(rig.PALETTES.cat, dsOrigPalettes.cat, { "#": catMain, s: darkHex, O: catMain, k: mix([wr, wg, wb], 0.45), B: mainHex, q: hiHex, Q: brightHex });
+  if (dsOrigPalettes.dragon && rig.PALETTES.dragon) {
     const drBody = blend([215, 223, 239], [r, g, b], 0.28);
     const drShade = blend([149, 161, 194], [wr, wg, wb], 0.32);
-    Object.assign(DUAL_RIG.PALETTES.dragon, DS_ORIG_DRAGON, { "#": drBody, s: drShade, O: drBody, T: mix([wr, wg, wb], 0.35), q: hiHex, Q: brightHex });
+    Object.assign(rig.PALETTES.dragon, dsOrigPalettes.dragon, { "#": drBody, s: drShade, O: drBody, T: mix([wr, wg, wb], 0.35), q: hiHex, Q: brightHex });
   }
-  if (DS_ORIG_WHALE && DUAL_RIG.PALETTES.whale) {
+  if (dsOrigPalettes.whale && rig.PALETTES.whale) {
     const whBody = blend([r, g, b], [78, 111, 255], 0.38);
     const whShade = `rgb(${Math.round(r * 0.48)},${Math.round(g * 0.56)},${Math.round(b * 0.80)})`;
-    Object.assign(DUAL_RIG.PALETTES.whale, DS_ORIG_WHALE, { "#": whBody, s: whShade, O: whBody, q: hiHex, Q: brightHex, X: mix([wr, wg, wb], 0.35) });
+    Object.assign(rig.PALETTES.whale, dsOrigPalettes.whale, { "#": whBody, s: whShade, O: whBody, q: hiHex, Q: brightHex, X: mix([wr, wg, wb], 0.35) });
   }
 }
 
@@ -97,7 +112,8 @@ function dsMountStage({ onSend, telemetry } = {}) {
       if (!busyStage) {
         try {
           busyStage = BUSY_STUDIO.mountBusyStage(prismHost, { winter, nativeColors: true });
-        } catch {
+        } catch (err) {
+          console.warn("[DSH-Theme] busyStage mount error:", err);
           busyStage = null;
         }
       } else {
@@ -106,17 +122,22 @@ function dsMountStage({ onSend, telemetry } = {}) {
       return;
     }
     if (busyStage) { busyStage.dispose(); busyStage = null; }
+    const rig = dsResolveDualRig();
+    if (!rig) return;
     if (!prismStage) {
       try {
-        prismStage = DUAL_RIG.mountDualMascotStage(prismHost, {
+        syncPalettes();
+        prismStage = rig.mountDualMascotStage(prismHost, {
           mascot: spec,
           camp: "deepseek",
           winter,
         });
-      } catch {
+      } catch (err) {
+        console.warn("[DSH-Theme] prismStage mount error:", err);
         prismStage = null;
       }
     } else if (typeof prismStage.setState === "function") {
+      syncPalettes();
       prismStage.setState({ mascot: spec, camp: "deepseek", winter });
     }
   };
@@ -146,6 +167,7 @@ function dsMountStage({ onSend, telemetry } = {}) {
   let prevBgKey = "";
   let lastBgSplashAt = 0;
   let lastActiveAt = 0;
+  let compactUntil = 0;
 
   const updateCursorSpotlight = (pt) => {
     if (!activeComposer) return;
@@ -243,6 +265,11 @@ function dsMountStage({ onSend, telemetry } = {}) {
     sweep = 1;
     errorPulse = 0;
     questionMode = 0;
+    const ed = activeComposer && activeComposer.querySelector('[contenteditable="true"], textarea');
+    const txt = ed ? (ed.value || ed.textContent || "").trim() : "";
+    if (/^\/(compact|summarize)\b/i.test(txt)) {
+      compactUntil = performance.now() + 2600;
+    }
     if (prismStage) {
       prismStage.notify("send");
       prismStage.setState({ hasError: false, yieldMode: "none" });
@@ -298,15 +325,7 @@ function dsMountStage({ onSend, telemetry } = {}) {
   let prevErrorCount = 0;
   let activeConfirmMs = 0;
   let idleAfterActiveMs = 0;
-
-  const hasActiveDomTurn = () => {
-    const comp = activeComposer || dsFindComposer();
-    if (comp && comp.querySelector('button[data-sending], button[aria-busy="true"], button[aria-label*="Stop" i], button[aria-label*="Останов" i], button[aria-label*="Прерв" i], button[aria-label*="停止" i]')) {
-      return true;
-    }
-    const scope = watchedHost || document;
-    return Boolean(scope.querySelector('[data-streaming], [data-state="running"], [data-state="preparing"]'));
-  };
+  let liveQueued = 0;
 
   const checkLiveEvents = () => {
     const hasQ = Boolean(document.querySelector(".wnLwla_card, [class*='QuestionComposer'][class*='_card'], [class*='AskQuestionCard']"));
@@ -359,11 +378,29 @@ function dsMountStage({ onSend, telemetry } = {}) {
     }
   };
 
-  const watch = new MutationObserver(() => {
-    checkLiveEvents();
-  });
+  const runLiveCheck = () => {
+    liveQueued = 0;
+    if (!document.hidden) checkLiveEvents();
+  };
 
-  const bodyWatcher = new MutationObserver(checkLiveEvents);
+  const scheduleLiveCheck = (mutations) => {
+    if (document.hidden) return;
+    if (mutations) {
+      let relevant = false;
+      for (let i = 0; i < mutations.length; i++) {
+        const t = mutations[i].target;
+        if (t && t.closest && t.closest("#ds-panel, #ds-prism-host, #ds-caret, #ds-stage")) continue;
+        relevant = true;
+        break;
+      }
+      if (!relevant) return;
+    }
+    if (!liveQueued) liveQueued = requestAnimationFrame(runLiveCheck);
+  };
+
+  const watch = new MutationObserver(scheduleLiveCheck);
+
+  const bodyWatcher = new MutationObserver(scheduleLiveCheck);
   bodyWatcher.observe(document.body, { childList: true, subtree: true });
 
   const attachConv = () => {
@@ -388,9 +425,16 @@ function dsMountStage({ onSend, telemetry } = {}) {
     if (document.hidden) return;
     attachConv();
     const now = performance.now();
+    let runningNow = false;
     if (telemetry) {
       const tel = telemetry.poll(activeComposer || dsFindComposer(), watchedHost);
-      currentAct = tel.leaderAct || "idle";
+      runningNow = Boolean(tel.streaming);
+      const effectiveLeaderAct = errorPulse > 0.05
+        ? "error"
+        : now < compactUntil
+        ? "compact"
+        : (tel.leaderAct || "idle");
+      currentAct = effectiveLeaderAct;
       const bgCount = tel.bgSubagentCount || 0;
       const bgKey = tel.bgSubagentKey || "";
       if (bgKey && bgKey !== prevBgKey) {
@@ -406,15 +450,19 @@ function dsMountStage({ onSend, telemetry } = {}) {
         const pal = dsGetPrismPalette();
         busyStage.setState({
           leaderSpecies: tel.leaderSpecies,
-          leaderAct: errorPulse > 0.05 ? "error" : tel.leaderAct,
+          leaderAct: effectiveLeaderAct,
           workers: tel.workers,
           winter: Boolean(dsStore.mascotWinter),
           adaptiveRgb: pal.accent,
           nativeColors: true,
         });
       }
+    } else {
+      const comp = activeComposer || dsFindComposer();
+      runningNow = Boolean(
+        comp && comp.querySelector('button[data-sending], button[aria-busy="true"], button[aria-label*="Stop" i]')
+      );
     }
-    const runningNow = hasActiveDomTurn();
     if (runningNow) {
       lastActiveAt = now;
       idleAfterActiveMs = 0;
@@ -634,11 +682,16 @@ function dsMountStage({ onSend, telemetry } = {}) {
         cancelAnimationFrame(raf);
         raf = 0;
       }
+      if (liveQueued) {
+        cancelAnimationFrame(liveQueued);
+        liveQueued = 0;
+      }
       return;
     }
     frame.last = 0;
     lastRimSig = "";
     readRect(true);
+    scheduleLiveCheck();
     if (busyStage) busyStage.drawFrame(performance.now(), true);
     if (!raf) raf = requestAnimationFrame(frame);
   };
@@ -649,6 +702,10 @@ function dsMountStage({ onSend, telemetry } = {}) {
     stop() {
       cancelAnimationFrame(raf);
       raf = 0;
+      if (liveQueued) {
+        cancelAnimationFrame(liveQueued);
+        liveQueued = 0;
+      }
       clearInterval(timer);
       clearTimeout(stateResetTimer);
       watch.disconnect();

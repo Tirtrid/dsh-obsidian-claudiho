@@ -294,6 +294,7 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
   panel.querySelector("#ds-btn-reset").addEventListener("click", () => {
     const keepLang = dsStore.langOverride;
     Object.assign(dsStore, DS_V2_DEFAULTS, { langOverride: keepLang });
+    if (typeof window.__DS_BUSY_DEMO__ === "function") window.__DS_BUSY_DEMO__(null);
     syncDials();
     if (typeof onPets === "function") onPets(dsStore.pets);
     if (typeof onVars === "function") onVars();
@@ -431,6 +432,10 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
   langObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
 
   // Sync or inject Appearance Studio Card inside Settings -> Appearance
+  let appMiniRenderer = null;
+  let appMiniCanvas = null;
+  let warnedPreviewErr = false;
+
   const syncAppearanceCard = () => {
     const card = doc.getElementById("ds-appearance-card");
     if (!card) return;
@@ -442,9 +447,16 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     if (toneEl) toneEl.textContent = !dsStore.adaptive ? dsT("toneFixed") : (pal.isLight ? dsT("toneLight") : dsT("toneDark"));
     const cAdaptive = card.querySelector("#ds-app-chk-adaptive");
     const cPets = card.querySelector("#ds-app-chk-pets");
+    const sPreset = card.querySelector("#ds-app-sel-preset");
     const sRim = card.querySelector("#ds-app-sel-rim");
     if (cAdaptive) cAdaptive.checked = dsStore.adaptive;
     if (cPets) cPets.checked = dsStore.pets;
+    if (sPreset) {
+      sPreset.value = dsStore.mascotPreset || "busy-auto";
+      sPreset.querySelectorAll("option[data-ds-app-i18n]").forEach((opt) => {
+        opt.textContent = dsT(opt.dataset.dsAppI18n);
+      });
+    }
     if (sRim) {
       sRim.value = String(dsStore.rimIntensity);
       sRim.options[0].textContent = dsT("rimSoft");
@@ -454,16 +466,28 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     const prev = card.querySelector("#ds-app-preview");
     if (prev) {
       const ctx = prev.getContext("2d");
+      if (!ctx) return;
       if (!dsStore.on) {
         ctx.fillStyle = "#0a0d14"; ctx.fillRect(0, 0, prev.width, prev.height);
         ctx.fillStyle = "#7a8bb0"; ctx.font = "600 18px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("OFF", prev.width / 2, prev.height / 2);
+      } else if (dsStore.theme && dsStore.theme.ripple && typeof dsDrawRippleThumb === "function") {
+        try {
+          dsDrawRippleThumb(prev, dsStore.theme);
+        } catch (err) {
+          if (!warnedPreviewErr) { warnedPreviewErr = true; console.warn("[DSH-Theme] ripple preview error:", err); }
+        }
       } else {
         try {
-          const mini = Renderer(prev, { cw: 7, ch: 9, ss: 2, dpr: 1 });
-          mini.resize(prev.width, prev.height);
-          mini.frame(dsStore.theme, 0.9, 0.016, null);
-        } catch {}
+          if (!appMiniRenderer || appMiniCanvas !== prev) {
+            appMiniRenderer = Renderer(prev, { cw: 7, ch: 9, ss: 2, dpr: 1 });
+            appMiniRenderer.resize(prev.width, prev.height);
+            appMiniCanvas = prev;
+          }
+          appMiniRenderer.frame(dsStore.theme, 0.9, 0.016, null);
+        } catch (err) {
+          if (!warnedPreviewErr) { warnedPreviewErr = true; console.warn("[DSH-Theme] preview error:", err); }
+        }
       }
     }
   };
@@ -497,6 +521,17 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
         <label class="ds-switch"><input id="ds-app-chk-pets" type="checkbox"/></label>
       </div>
       <div class="ds-appearance-row">
+        <div><strong data-ds-app-i18n="lblMascotPreset"></strong></div>
+        <select class="ds-appearance-select" id="ds-app-sel-preset">
+          <option value="busy-auto" data-ds-app-i18n="mascotBusy"></option>
+          <option value="quad" data-ds-app-i18n="mascotQuad"></option>
+          <option value="quad-minis" data-ds-app-i18n="mascotQuadMinis"></option>
+          <option value="crab" data-ds-app-i18n="mascotCrab"></option>
+          <option value="minis" data-ds-app-i18n="mascotMinis"></option>
+          <option value="whale" data-ds-app-i18n="mascotWhale"></option>
+        </select>
+      </div>
+      <div class="ds-appearance-row">
         <div><strong data-ds-app-i18n="setRimTitle"></strong></div>
         <select class="ds-appearance-select" id="ds-app-sel-rim">
           <option value="0.7"></option>
@@ -524,6 +559,13 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
       dsStore.pets = e.target.checked;
       syncDials();
       if (typeof onPets === "function") onPets(dsStore.pets);
+      syncAppearanceCard();
+    });
+    card.querySelector("#ds-app-sel-preset").addEventListener("change", (e) => {
+      dsStore.mascotPreset = e.target.value || "busy-auto";
+      syncDials();
+      if (typeof onPets === "function") onPets(dsStore.pets);
+      if (typeof onVars === "function") onVars();
       syncAppearanceCard();
     });
     card.querySelector("#ds-app-sel-rim").addEventListener("change", (e) => {

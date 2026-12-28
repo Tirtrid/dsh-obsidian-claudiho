@@ -279,7 +279,11 @@ function dsMountContextVial({ onCompact } = {}) {
 
     const entryFill = Math.max(0.06, Math.min(fillRatio, fillRatio * 0.22));
     try {
-      vialInst = VIAL_CORE.mountPhysicalWaterVial(canvas, {
+      const vialCore = typeof getVialCore === "function"
+        ? getVialCore()
+        : (typeof VIAL_CORE !== "undefined" ? VIAL_CORE : null);
+      if (!vialCore) return;
+      vialInst = vialCore.mountPhysicalWaterVial(canvas, {
         isDark: !dsGetPrismPalette().isLight,
         fill: entryFill,
         maxTokens,
@@ -295,7 +299,8 @@ function dsMountContextVial({ onCompact } = {}) {
         if (vialInst && activePanel?.isConnected) vialInst.spawnDroplet();
       }, 130);
       kickLoop();
-    } catch {
+    } catch (err) {
+      console.warn("[DSH-Theme] vial mount error:", err);
       vialInst = null;
     }
   }

@@ -474,11 +474,6 @@
       P.r(x - 3, y - 2 - off, 2, 2, C.gold);
       P.r(x + 23, y - 3 + off, 2, 2, C.mint);
       P.r(x + 10, y - 6 - off, 2, 2, pal.bright);
-    } else if (kind === "note") {
-      // Reminder / note stuck on forehead or beside
-      P.r(x + 2, y - 7, 6, 5, "#fde047");
-      P.r(x + 3, y - 5.5, 4, 1, C.ink);
-      P.r(x + 3, y - 3.5, 3, 1, C.coffee);
     } else if (kind === "butterfly") {
       const bx = x + sin(tick * 0.28) * 10 + 18;
       const by = y - 6 + cos(tick * 0.45) * 3;
@@ -567,6 +562,7 @@
     const planes = []; // { fromX, fromY, toX, toY, bornMs, durMs, workerId }
     let knownWorkerIds = new Set();
     let seenWorkerMap = new Map();
+    let prevWorkerAct = new Map();
     let delegatedStartMs = 0;
     let doneUntilMs = 0;
     let greetUntilMs = 0;
@@ -587,30 +583,51 @@
       const curIds = new Set(incoming.map((w) => w.id));
 
       // Detect newly spawned workers -> queue paper plane from Leader!
+      // Also detect running -> done/failed transitions -> queue return plane!
       incoming.forEach((w, idx) => {
-        if (!knownWorkerIds.has(w.id)) {
+        const wAct = w.activity || "running";
+        const wasKnown = knownWorkerIds.has(w.id);
+        const lastWAct = prevWorkerAct.get(w.id);
+        if (!wasKnown) {
           seenWorkerMap.set(w.id, { bornMs: now, readUntilMs: now + 1850 });
-          planes.push({
-            slot: idx,
-            bornMs: now,
-            durMs: 650 + idx * 110,
-            backToLeader: false,
-          });
+          if (wAct === "running" || wAct === "working") {
+            planes.push({
+              slot: idx,
+              bornMs: now,
+              durMs: 650 + idx * 110,
+              backToLeader: false,
+            });
+          }
+        } else if ((lastWAct === "running" || lastWAct === "working") && (wAct === "done" || wAct === "failed")) {
+          planes.push({ slot: idx, bornMs: now, durMs: 520, backToLeader: true });
+          if (wAct === "done") doneUntilMs = now + 1500;
+          delegatedStartMs = 0;
         }
+        prevWorkerAct.set(w.id, wAct);
       });
-      // Detect finished workers -> return plane, prune map & wake leader!
+
+      // Detect removed workers -> return plane only if it was still running, then prune maps!
       for (const oldId of knownWorkerIds) {
         if (!curIds.has(oldId)) {
+          const oldAct = prevWorkerAct.get(oldId);
+          if (oldAct === "running" || oldAct === "working") {
+            planes.push({ slot: 0, bornMs: now, durMs: 520, backToLeader: true });
+            doneUntilMs = now + 1500;
+            delegatedStartMs = 0;
+          }
           seenWorkerMap.delete(oldId);
-          planes.push({ slot: 0, bornMs: now, durMs: 520, backToLeader: true });
-          doneUntilMs = now + 1500;
-          delegatedStartMs = 0;
+          prevWorkerAct.delete(oldId);
         }
       }
       // Guard against stale entries if setState skipped intermediate snapshots
       if (seenWorkerMap.size > curIds.size) {
         for (const id of seenWorkerMap.keys()) {
           if (!curIds.has(id)) seenWorkerMap.delete(id);
+        }
+      }
+      if (prevWorkerAct.size > curIds.size) {
+        for (const id of prevWorkerAct.keys()) {
+          if (!curIds.has(id)) prevWorkerAct.delete(id);
         }
       }
       knownWorkerIds = curIds;
@@ -733,10 +750,7 @@
       }
 
       drawLeaderSprite(P, lSp, lPal, leaderX, HEIGHT, leaderPose);
-      hitBoxes.push({
-        x: leaderX - 2, y: HEIGHT - 20, w: 28, h: 20,
-        label: `${lPal.label} • ${isSleepingDelegate ? "Resting (delegated)" : effectiveAct}`,
-      });
+      hitBoxes.push({ x: leaderX - 2, y: HEIGHT - 20, w: 28, h: 20 });
 
       // Overlay symbols
       if (effectiveAct === "thinking") drawOverlaySymbol(P, "thought", leaderX + 2, HEIGHT - 20, tick, lPal);
@@ -774,10 +788,7 @@
           hop,
         }, tick);
 
-        hitBoxes.push({
-          x: wx, y: HEIGHT - 15, w: 18, h: 15,
-          label: `${w.label || wPal.label} (${wPal.label}) • ${w.activity || "running"}`,
-        });
+        hitBoxes.push({ x: wx, y: HEIGHT - 15, w: 18, h: 15 });
       });
 
       // Swarm board when >5 subagents
