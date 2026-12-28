@@ -39,7 +39,23 @@ function dsMountReveal() {
     steps[0] = [];
   };
 
+  const clearHighlights = () => {
+    for (let i = 0; i < steps.length; i++) {
+      steps[i].length = 0;
+      CSS.highlights.delete(`ds-fade-${i}`);
+    }
+    dirty = false;
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+  };
+
   const loop = (ts) => {
+    if (document.hidden) {
+      clearHighlights();
+      return;
+    }
     raf = requestAnimationFrame(loop);
     if (ts - lastStep >= DS_FADE_STEP_MS) {
       lastStep = ts;
@@ -55,12 +71,13 @@ function dsMountReveal() {
   };
 
   const kick = () => {
-    if (raf) return;
+    if (raf || document.hidden) return;
     lastStep = 0;
     raf = requestAnimationFrame(loop);
   };
 
   const push = (range) => {
+    if (document.hidden) return;
     const bucket = steps[0];
     bucket.push(range);
     if (bucket.length > DS_FADE_MAX_RANGES) bucket.shift();
@@ -114,23 +131,41 @@ function dsMountReveal() {
     }
   });
 
+  let observedHost = null;
   const attach = () => {
     const host = document.querySelector('[data-slot="conversation.view"]') || document.querySelector('[data-slot="conversation.session"]');
-    if (!host) return false;
+    if (!host) {
+      if (observedHost) {
+        observer.disconnect();
+        observedHost = null;
+      }
+      return false;
+    }
+    if (host === observedHost && observedHost.isConnected) return true;
+    observer.disconnect();
+    observedHost = host;
+    clearHighlights();
     observer.observe(host, { childList: true, subtree: true, characterData: true });
     return true;
   };
+  const onVis = () => {
+    if (document.hidden) clearHighlights();
+    else if (!observedHost || !observedHost.isConnected) attach();
+  };
+  document.addEventListener("visibilitychange", onVis);
   const poll = setInterval(() => {
-    if (attach()) clearInterval(poll);
-  }, 500);
+    if (document.hidden) return;
+    if (!observedHost || !observedHost.isConnected) attach();
+  }, 800);
   attach();
 
   return {
     stop() {
       clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVis);
       observer.disconnect();
-      cancelAnimationFrame(raf);
-      if (hasHighlights) for (let i = 0; i < steps.length; i++) CSS.highlights.delete(`ds-fade-${i}`);
+      observedHost = null;
+      clearHighlights();
       style.remove();
     },
   };

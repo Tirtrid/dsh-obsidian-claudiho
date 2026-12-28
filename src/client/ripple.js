@@ -53,11 +53,11 @@ function dsCreateRippleController(anchorCanvas) {
   host.setAttribute("aria-hidden", "true");
   host.style.display = "none";
 
-  const glowCanvas = document.createElement("canvas");
+  let glowCanvas = document.createElement("canvas");
   glowCanvas.id = "ds-ripple-glow";
   glowCanvas.setAttribute("aria-hidden", "true");
 
-  const fieldCanvas = document.createElement("canvas");
+  let fieldCanvas = document.createElement("canvas");
   fieldCanvas.id = "ds-ripple-field";
   fieldCanvas.setAttribute("aria-hidden", "true");
 
@@ -145,6 +145,37 @@ function dsCreateRippleController(anchorCanvas) {
     };
   }
 
+  function teardownEngines() {
+    try { if (field && field.dispose) field.dispose(); } catch {}
+    try { if (glow && glow.dispose) glow.dispose(); } catch {}
+    field = null;
+    glow = null;
+    waves = null;
+    cols = 0;
+    rows = 0;
+    curW = 0;
+    curH = 0;
+    prevMove = null;
+    lastMoveAt = 0;
+    carry = 0;
+    aura.active = false;
+    aura.strength = 0;
+    if (glowCanvas && glowCanvas.parentNode) {
+      const freshGlow = document.createElement("canvas");
+      freshGlow.id = "ds-ripple-glow";
+      freshGlow.setAttribute("aria-hidden", "true");
+      glowCanvas.replaceWith(freshGlow);
+      glowCanvas = freshGlow;
+    }
+    if (fieldCanvas && fieldCanvas.parentNode) {
+      const freshField = document.createElement("canvas");
+      freshField.id = "ds-ripple-field";
+      freshField.setAttribute("aria-hidden", "true");
+      fieldCanvas.replaceWith(freshField);
+      fieldCanvas = freshField;
+    }
+  }
+
   return {
     setVisible(on, theme) {
       active = Boolean(on && theme && theme.ripple);
@@ -153,6 +184,7 @@ function dsCreateRippleController(anchorCanvas) {
       }
       if (!active) {
         host.style.display = "none";
+        teardownEngines();
         return;
       }
       host.style.display = "";
@@ -271,8 +303,7 @@ function dsCreateRippleController(anchorCanvas) {
       }
     },
     stop() {
-      try { if (field && field.dispose) field.dispose(); } catch {}
-      try { if (glow && glow.dispose) glow.dispose(); } catch {}
+      teardownEngines();
       host.remove();
     },
   };

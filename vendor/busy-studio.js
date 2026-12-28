@@ -567,17 +567,20 @@
     const planes = []; // { fromX, fromY, toX, toY, bornMs, durMs, workerId }
     let knownWorkerIds = new Set();
     let seenWorkerMap = new Map();
-    let delegateSleepUntil = 0;
     let delegatedStartMs = 0;
     let doneUntilMs = 0;
     let greetUntilMs = 0;
     let idleVariant = 0;
     let lastIdleChange = performance.now();
     let hitBoxes = []; // [{ x, y, w, h, kind, label, species }]
+    let dirty = true;
+    let lastTick = -1;
+    let hadFastAnim = false;
 
     function setState(next) {
       const prevAct = cfg.leaderAct;
       cfg = { ...cfg, ...next };
+      dirty = true;
 
       const now = performance.now();
       const incoming = Array.isArray(cfg.workers) ? cfg.workers : [];
@@ -595,12 +598,19 @@
           });
         }
       });
-      // Detect finished workers -> return plane & wake leader!
+      // Detect finished workers -> return plane, prune map & wake leader!
       for (const oldId of knownWorkerIds) {
         if (!curIds.has(oldId)) {
+          seenWorkerMap.delete(oldId);
           planes.push({ slot: 0, bornMs: now, durMs: 520, backToLeader: true });
           doneUntilMs = now + 1500;
           delegatedStartMs = 0;
+        }
+      }
+      // Guard against stale entries if setState skipped intermediate snapshots
+      if (seenWorkerMap.size > curIds.size) {
+        for (const id of seenWorkerMap.keys()) {
+          if (!curIds.has(id)) seenWorkerMap.delete(id);
         }
       }
       knownWorkerIds = curIds;
@@ -623,27 +633,47 @@
       for (const hb of hitBoxes) {
         if (gx >= hb.x && gx <= hb.x + hb.w && gy >= hb.y && gy <= hb.y + hb.h) {
           greetUntilMs = performance.now() + 1350;
+          dirty = true;
           return true;
         }
       }
       return false;
     }
 
-    function drawFrame(nowMs) {
+    function drawFrame(nowMs, force = false) {
       const wCss = max(240, round(container.clientWidth || 620));
       const dpr = min(2, devicePixelRatio || 1);
       const pw = round(wCss * dpr);
       const ph = round(HEIGHT * PX * dpr);
-      if (canvas.width !== pw || canvas.height !== ph) {
+      const sizeChanged = canvas.width !== pw || canvas.height !== ph;
+      const tick = floor(nowMs / 160);
+      const workers = (cfg.workers || []).slice(0, MOST_HELPERS);
+      let hasFastAnim = planes.length > 0;
+      if (!hasFastAnim) {
+        for (let i = 0; i < workers.length; i++) {
+          const meta = seenWorkerMap.get(workers[i].id);
+          if (meta && nowMs - meta.bornMs < 260) {
+            hasFastAnim = true;
+            break;
+          }
+        }
+      }
+      if (!force && !dirty && !sizeChanged && !hasFastAnim && !hadFastAnim && tick === lastTick) {
+        return;
+      }
+      if (sizeChanged) {
         canvas.width = pw;
         canvas.height = ph;
       }
+      dirty = false;
+      lastTick = tick;
+      hadFastAnim = hasFastAnim;
+
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, pw, ph);
       ctx.imageSmoothingEnabled = false;
 
       const gridW = wCss / PX;
-      const tick = floor(nowMs / 160);
       const P = createPainter();
       hitBoxes = [];
 
@@ -656,7 +686,6 @@
       const lSp = resolveSpecies(cfg.leaderSpecies);
       const lPal = getPal(lSp, rgbOv);
 
-      const workers = (cfg.workers || []).slice(0, MOST_HELPERS);
       const extraCount = max(0, (cfg.workers || []).length - MOST_HELPERS);
       const hasRunningWorker = workers.some((w) => w.activity === "running" || w.activity === "working");
       const isSleepingDelegate = hasRunningWorker && delegatedStartMs > 0 && (nowMs - delegatedStartMs > 1800) && cfg.leaderAct === "idle";

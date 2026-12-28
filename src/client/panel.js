@@ -583,6 +583,7 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
     }
   };
   const scheduleScan = () => {
+    if (document.hidden) return;
     if (!scanTimer) scanTimer = setTimeout(runScan, 25);
   };
   const observer = new MutationObserver(scheduleScan);
@@ -591,7 +592,9 @@ function dsMountPanel({ onTheme, onVars, onPets, onLocale } = {}) {
   paint();
   applyLocale();
   runScan();
-  const renameTimer = setInterval(runScan, 900);
+  const renameTimer = setInterval(() => {
+    if (!document.hidden) runScan();
+  }, 900);
   observer.observe(doc.body, { childList: true, subtree: true });
 
   return {

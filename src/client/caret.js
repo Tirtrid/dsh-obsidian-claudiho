@@ -12,7 +12,9 @@ function dsMountCaret() {
     transition: opacity .18s ease, height .12s ease;
   }
   #ds-caret[data-on] { opacity: 1; }
-  #ds-caret[data-typing] { box-shadow: 0 0 12px rgba(var(--ds-prism-core, 140, 175, 255), .95), 0 0 26px rgba(var(--ds-accent-rgb, 80, 120, 255), .6); }`;
+  #ds-caret[data-blink] { animation: ds-caret-blink 1.06s steps(2, jump-none) infinite; }
+  #ds-caret[data-typing] { box-shadow: 0 0 12px rgba(var(--ds-prism-core, 140, 175, 255), .95), 0 0 26px rgba(var(--ds-accent-rgb, 80, 120, 255), .6); }
+  @keyframes ds-caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.15; } }`;
   document.head.appendChild(style);
 
   const caret = document.createElement("div");
@@ -154,19 +156,57 @@ function dsMountCaret() {
     return { x: caretX, y: lineCenterY - glyphH / 2, h: glyphH };
   };
 
-  const bump = () => { typingUntil = performance.now() + 450; };
+  let dirty = true;
+  let blinkTimer = 0;
+
+  const setBlink = (on) => {
+    if (on) caret.setAttribute("data-blink", "");
+    else caret.removeAttribute("data-blink");
+  };
+
+  const kick = (bumpTyping = false) => {
+    dirty = true;
+    if (bumpTyping) typingUntil = performance.now() + 450;
+    setBlink(false);
+    clearTimeout(blinkTimer);
+    if (!raf && !document.hidden) {
+      last = 0;
+      raf = requestAnimationFrame(frame);
+    }
+  };
+
   const onInput = (e) => {
     const ed = editable();
-    if (ed && (e.target === ed || ed.contains(e.target))) bump();
+    if (ed && (e.target === ed || ed.contains(e.target))) kick(true);
   };
   const onKey = (e) => {
     const ed = editable();
     if (!ed || (e.target !== ed && !ed.contains(e.target))) return;
-    if (e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "Enter") bump();
+    if (e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "Enter") kick(true);
+    else kick(false);
     if (e.key === "Enter" && !e.shiftKey) shown = false;
+  };
+  const onSelOrFocus = () => kick(false);
+  const onVis = () => {
+    if (document.hidden) {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      clearTimeout(blinkTimer);
+      setBlink(false);
+      return;
+    }
+    kick(false);
   };
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("selectionchange", onSelOrFocus, true);
+  document.addEventListener("focusin", onSelOrFocus, true);
+  document.addEventListener("focusout", onSelOrFocus, true);
+  document.addEventListener("pointerup", onSelOrFocus, true);
+  document.addEventListener("scroll", onSelOrFocus, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", onVis);
 
   // Recalibrate immediately when sidebars open/close or center column translates horizontally
   let caretRo = null;
@@ -178,22 +218,30 @@ function dsMountCaret() {
         y = t.y;
         h = t.h;
       }
+      kick(false);
     });
     const center = document.querySelector('.mP3x-q_centerCol, [class*="_centerCol"]') || document.body;
     caretRo.observe(center);
   }
 
   const frame = (ms) => {
-    raf = requestAnimationFrame(frame);
-    if (!caret.isConnected) document.body.appendChild(caret);
-    const dt = Math.min(0.05, (ms - (last || ms)) / 1000);
+    if (document.hidden) {
+      raf = 0;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (ms - (last || ms)) / 1000));
     last = ms;
     const t = measure();
     target = t;
+    dirty = false;
     if (!target) {
       shown = false;
+      setBlink(false);
+      clearTimeout(blinkTimer);
       caret.removeAttribute("data-on");
+      caret.removeAttribute("data-typing");
       caret.style.opacity = "0";
+      raf = 0;
       return;
     }
     if (!shown) {
@@ -209,19 +257,45 @@ function dsMountCaret() {
     h += (target.h - h) * k;
     const typing = ms < typingUntil;
     caret.toggleAttribute("data-typing", typing);
-    const blink = typing || ms - typingUntil < 600 ? 1 : Math.floor(ms / 530) % 2 ? 1 : 0.15;
-    caret.style.opacity = String(blink);
+    caret.style.opacity = "";
     caret.style.height = h.toFixed(1) + "px";
     caret.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+
+    const settled = Math.abs(target.x - x) < 0.25 && Math.abs(target.y - y) < 0.25 && Math.abs(target.h - h) < 0.25;
+    if (settled && !typing) {
+      x = target.x;
+      y = target.y;
+      h = target.h;
+      caret.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      raf = 0;
+      const waitMs = Math.max(0, typingUntil + 600 - ms);
+      if (waitMs > 0) {
+        blinkTimer = setTimeout(() => {
+          if (shown && !document.hidden) setBlink(true);
+        }, waitMs);
+      } else {
+        setBlink(true);
+      }
+      return;
+    }
+    raf = requestAnimationFrame(frame);
   };
-  raf = requestAnimationFrame(frame);
+  if (!document.hidden) raf = requestAnimationFrame(frame);
 
   return {
     stop() {
       cancelAnimationFrame(raf);
+      raf = 0;
+      clearTimeout(blinkTimer);
       if (caretRo) caretRo.disconnect();
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("selectionchange", onSelOrFocus, true);
+      document.removeEventListener("focusin", onSelOrFocus, true);
+      document.removeEventListener("focusout", onSelOrFocus, true);
+      document.removeEventListener("pointerup", onSelOrFocus, true);
+      document.removeEventListener("scroll", onSelOrFocus, true);
+      document.removeEventListener("visibilitychange", onVis);
       caret.remove();
       style.remove();
     },

@@ -72,10 +72,22 @@ function dsBoot(cordisCtx) {
 
 /** Start DeepSea once the shell exists; returns the client plugin cleanup. */
 function apply(cordisCtx) {
-  if (document.body) dsBoot(cordisCtx);
-  else addEventListener("DOMContentLoaded", () => dsBoot(cordisCtx), { once: true });
+  let onReady = null;
+  if (document.body) {
+    dsBoot(cordisCtx);
+  } else {
+    onReady = () => {
+      onReady = null;
+      dsBoot(cordisCtx);
+    };
+    addEventListener("DOMContentLoaded", onReady, { once: true });
+  }
 
   return () => {
+    if (onReady) {
+      removeEventListener("DOMContentLoaded", onReady);
+      onReady = null;
+    }
     if (dsMounted) dsMounted();
   };
 }

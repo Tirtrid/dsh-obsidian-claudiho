@@ -294,6 +294,7 @@ function dsMountContextVial({ onCompact } = {}) {
       dropTimer = setTimeout(() => {
         if (vialInst && activePanel?.isConnected) vialInst.spawnDroplet();
       }, 130);
+      kickLoop();
     } catch {
       vialInst = null;
     }
@@ -301,6 +302,10 @@ function dsMountContextVial({ onCompact } = {}) {
 
   function cleanupActive() {
     clearTimeout(dropTimer);
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
     if (vialInst) {
       try { vialInst.dispose(); } catch {}
       vialInst = null;
@@ -352,31 +357,52 @@ function dsMountContextVial({ onCompact } = {}) {
   addEventListener("pointermove", onMoveWin, true);
   addEventListener("pointerup", onUp, true);
 
-  const observer = new MutationObserver(scheduleScan);
-  observer.observe(document.body, { childList: true, subtree: true });
-  metricTimer = setInterval(syncMetrics, 450);
-  scanPanels();
-
   const loop = (ms) => {
-    raf = requestAnimationFrame(loop);
-    if (!activePanel || !activeCanvas || !activeCanvas.isConnected || !vialInst) {
-      lastMs = ms;
+    if (document.hidden || !activePanel || !activeCanvas || !activeCanvas.isConnected || !vialInst) {
+      raf = 0;
       return;
     }
-    const dt = Math.min(0.035, Math.max(0.004, (ms - lastMs) / 1000));
+    raf = requestAnimationFrame(loop);
+    const dt = Math.min(0.035, Math.max(0.004, (ms - (lastMs || ms)) / 1000));
     lastMs = ms;
     try {
       vialInst.step(dt);
     } catch {}
   };
-  raf = requestAnimationFrame(loop);
+
+  function kickLoop() {
+    if (raf || document.hidden || !activePanel || !activeCanvas || !vialInst) return;
+    lastMs = 0;
+    raf = requestAnimationFrame(loop);
+  }
+
+  const onVis = () => {
+    if (document.hidden) {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      return;
+    }
+    kickLoop();
+  };
+
+  const observer = new MutationObserver(scheduleScan);
+  observer.observe(document.body, { childList: true, subtree: true });
+  metricTimer = setInterval(() => {
+    if (!document.hidden) syncMetrics();
+  }, 450);
+  document.addEventListener("visibilitychange", onVis);
+  scanPanels();
 
   return {
     stop() {
       cancelAnimationFrame(raf);
+      raf = 0;
       cancelAnimationFrame(scanQueued);
       clearInterval(metricTimer);
       observer.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
       removeEventListener("pointermove", onMoveWin, true);
       removeEventListener("pointerup", onUp, true);
       cleanupActive();

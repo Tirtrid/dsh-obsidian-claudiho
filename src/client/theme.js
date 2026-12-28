@@ -743,23 +743,56 @@ function dsMountBackground({ onVarsChanged } = {}) {
   };
   const onResize = () => fit();
 
+  let lastNonBgCheck = 0;
+  const kickLoop = () => {
+    if (raf || document.hidden) return;
+    last = 0;
+    raf = requestAnimationFrame(loop);
+  };
+  const onVis = () => {
+    if (document.hidden) {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      return;
+    }
+    syncLayerVis();
+    kickLoop();
+  };
+
   addEventListener("resize", onResize);
   addEventListener("mousemove", onMove, { passive: true });
   addEventListener("mouseout", onOut);
   addEventListener("pointerdown", onDown, true);
+  document.addEventListener("visibilitychange", onVis);
 
   const loop = (ms) => {
+    if (document.hidden) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(loop);
+    if (!dsStore.on) {
+      last = ms;
+      if (ms - lastNonBgCheck < 350) return;
+      lastNonBgCheck = ms;
+      const ripEl = document.getElementById("ds-ripple-host");
+      if (!winLayer.isConnected || winLayer.previousElementSibling !== (ripEl || canvas)) {
+        (ripEl || canvas).insertAdjacentElement("afterend", winLayer);
+      }
+      return;
+    }
     if (!canvas.isConnected) document.body.insertBefore(canvas, document.body.firstChild);
     const ripEl = document.getElementById("ds-ripple-host");
     if (!winLayer.isConnected || winLayer.previousElementSibling !== (ripEl || canvas)) {
       (ripEl || canvas).insertAdjacentElement("afterend", winLayer);
     }
     if (engine.W !== innerWidth || engine.H !== innerHeight) fit();
-    if (!dsStore.on) { last = ms; return; }
     const isRip = Boolean(dsStore.theme && dsStore.theme.ripple);
+    if (!last) last = ms;
     if (ms - last < (isRip ? 16 : 26)) return;
-    const dt = Math.min(0.05, (ms - last) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (ms - last) / 1000));
     last = ms;
     if (isRip) {
       rippleHost.draw(ms, dt, dsStore.theme);
@@ -780,15 +813,17 @@ function dsMountBackground({ onVarsChanged } = {}) {
     }
     engine.frame(dsStore.theme, t, dt, mouse);
   };
-  raf = requestAnimationFrame(loop);
+  if (!document.hidden) raf = requestAnimationFrame(loop);
 
   return {
     stop() {
       cancelAnimationFrame(raf);
+      raf = 0;
       removeEventListener("resize", onResize);
       removeEventListener("mousemove", onMove);
       removeEventListener("mouseout", onOut);
       removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("visibilitychange", onVis);
       rippleHost.stop();
       winLayer.remove();
       style.remove();

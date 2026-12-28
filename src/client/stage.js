@@ -154,7 +154,7 @@ function dsMountStage({ onSend, telemetry } = {}) {
       activeComposer.style.setProperty("--my", "-320px");
       return;
     }
-    const r = activeComposer.getBoundingClientRect();
+    const r = rect ? { left: rect.x, top: rect.y, right: rect.x + rect.w, bottom: rect.y + rect.h } : activeComposer.getBoundingClientRect();
     const pad = 120;
     if (pt.x >= r.left - pad && pt.x <= r.right + pad && pt.y >= r.top - pad && pt.y <= r.bottom + pad) {
       activeComposer.style.setProperty("--mx", (pt.x - r.left).toFixed(1) + "px");
@@ -183,16 +183,21 @@ function dsMountStage({ onSend, telemetry } = {}) {
 
   let observedComp = null;
   let observedCenter = null;
+  let cachedRadHost = null;
+  let cachedRad = 24;
+  let lastRectAt = 0;
+  let lastRimSig = "";
+
   const layoutRo = typeof ResizeObserver === "function"
     ? new ResizeObserver(() => {
         fit();
-        readRect();
-    if (busyStage) busyStage.drawFrame(ms);
+        readRect(true);
+        if (busyStage) busyStage.drawFrame(performance.now(), true);
         if (pointer) updateCursorSpotlight(pointer);
       })
     : null;
 
-  const readRect = () => {
+  const readRect = (forceStyle = false) => {
     const host = dsFindComposer();
     if (!host) { rect = null; return; }
     activeComposer = host;
@@ -211,8 +216,13 @@ function dsMountStage({ onSend, telemetry } = {}) {
         observedCenter = center;
       }
     }
+    if (forceStyle || cachedRadHost !== host) {
+      cachedRad = parseFloat(getComputedStyle(host).borderTopLeftRadius) || 24;
+      cachedRadHost = host;
+    }
     const r = host.getBoundingClientRect();
-    rect = { x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(host).borderTopLeftRadius) || 24 };
+    rect = { x: r.left, y: r.top, w: r.width, h: r.height, r: cachedRad };
+    lastRectAt = performance.now();
   };
 
   const distToRect = (x, y, r) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w)), Math.max(r.y - y, 0, y - (r.y + r.h)));
@@ -375,6 +385,7 @@ function dsMountStage({ onSend, telemetry } = {}) {
   attachConv();
 
   const timer = setInterval(() => {
+    if (document.hidden) return;
     attachConv();
     const now = performance.now();
     if (telemetry) {
@@ -439,13 +450,22 @@ function dsMountStage({ onSend, telemetry } = {}) {
   const BANDS = [10.5, 8.2, 6.4, 4.8, 3.6, 2.5, 1.7, 1.1, 0.8];
 
   const frame = (ms) => {
+    if (document.hidden) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (ms - (frame.last || ms)) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (ms - (frame.last || ms)) / 1000));
     frame.last = ms;
     if (!stage.isConnected) document.body.appendChild(stage);
-    if (stage.width !== Math.round(innerWidth * dpr) || stage.height !== Math.round(innerHeight * dpr)) fit();
+    if (stage.width !== Math.round(innerWidth * dpr) || stage.height !== Math.round(innerHeight * dpr)) {
+      fit();
+      lastRimSig = "";
+    }
 
-    readRect();
+    if (!rect || !activeComposer || !activeComposer.isConnected || ms - lastRectAt >= (pointer || streaming > 0 ? 48 : 180)) {
+      readRect();
+    }
     if (busyStage) busyStage.drawFrame(ms);
     pulse = Math.max(0, pulse - dt * 0.75);
     sweep = Math.max(0, sweep - dt * 0.65);
@@ -456,11 +476,24 @@ function dsMountStage({ onSend, telemetry } = {}) {
     typingEnergy = Math.max(0, typingEnergy - dt * 0.38);
     phase += dt;
 
+    const pal = dsGetPrismPalette();
+    const rimMul = dsStore.rimIntensity;
+    near = pointer && rect ? Math.max(0, 1 - distToRect(pointer.x, pointer.y, rect) / 190) : Math.max(0, near - dt * 1.4);
+    const rimActive = Boolean(
+      pointer || near > 0.005 || pulse > 0.01 || sweep > 0.01 || doneBloom > 0.01
+      || errorPulse > 0.01 || actionBurst > 0.01 || subagentSplash > 0.01
+      || typingEnergy > 0.02 || streaming > 0 || questionMode > 0
+    );
+    const staticSig = rect
+      ? `${rect.x.toFixed(1)}:${rect.y.toFixed(1)}:${rect.w.toFixed(1)}:${rect.h.toFixed(1)}:${rect.r}:${pal.toneKey}:${pal.isLight ? 1 : 0}:${rimMul}`
+      : "none";
+    if (!rimActive && lastRimSig === staticSig) return;
+    lastRimSig = rimActive ? "" : staticSig;
+
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, innerWidth, innerHeight);
     if (!rect) return;
 
-    near = pointer ? Math.max(0, 1 - distToRect(pointer.x, pointer.y, rect) / 190) : Math.max(0, near - dt * 1.4);
     // Gentle slow breathing (~6.8s cycle) instead of rapid pulsing
     const breathe = streaming > 0 ? 0.5 + 0.5 * Math.sin(phase * 0.92) : 0;
     const qBreathe = questionMode > 0 ? 0.5 + 0.5 * Math.sin(phase * 0.90) : 0;
@@ -469,8 +502,6 @@ function dsMountStage({ onSend, telemetry } = {}) {
     const path = new Path2D();
     path.roundRect(rect.x, rect.y, rect.w, rect.h, Math.min(rect.r, rect.h / 2));
 
-    const pal = dsGetPrismPalette();
-    const rimMul = dsStore.rimIntensity;
     const coreStr = pal.core.join(", ");
     const washStr = pal.wash.join(", ");
     const accStr = pal.accent.join(", ");
@@ -597,16 +628,33 @@ function dsMountStage({ onSend, telemetry } = {}) {
     }
     g.restore();
   };
-  raf = requestAnimationFrame(frame);
+  const onVis = () => {
+    if (document.hidden) {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      return;
+    }
+    frame.last = 0;
+    lastRimSig = "";
+    readRect(true);
+    if (busyStage) busyStage.drawFrame(performance.now(), true);
+    if (!raf) raf = requestAnimationFrame(frame);
+  };
+  document.addEventListener("visibilitychange", onVis);
+  if (!document.hidden) raf = requestAnimationFrame(frame);
 
   return {
     stop() {
       cancelAnimationFrame(raf);
+      raf = 0;
       clearInterval(timer);
       clearTimeout(stateResetTimer);
       watch.disconnect();
       bodyWatcher.disconnect();
       if (layoutRo) layoutRo.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
       removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave, true);
       removeEventListener("resize", onResize);
