@@ -10,7 +10,7 @@
   const M = Math;
   const { max, min, round, floor, abs, sin, cos, PI } = M;
 
-  const PX = 3;
+  const PX = 2.25;
   const HEIGHT = 48;
   const LEADER_W = 88;
   const HELPER_W = 38;
@@ -54,12 +54,12 @@
       belly: "#a89fc4", trim: "#6a8fd6", label: "Gemini",
     },
     qwen: {
-      main: "#2563eb", shade: "#1d4ed8", hi: "#60a5fa", bright: "#dbeafe",
-      belly: "#eff6ff", trim: "#38bdf8", tip: "#bae6fd", label: "Qwen",
+      main: "#623ae7", shade: "#4624b8", hi: "#8b6df2", bright: "#dcd2ff",
+      belly: "#f3efff", trim: "#a78bfa", tip: "#e9d5ff", label: "Qwen",
     },
     muse: {
-      main: "#0082fb", shade: "#0055b3", hi: "#60a5fa", bright: "#e0f2fe",
-      belly: "#38bdf8", trim: "#a855f7", label: "Muse",
+      main: "#006cfd", shade: "#004ab5", hi: "#4d9bff", bright: "#dbeafe",
+      belly: "#38bdf8", trim: "#818cf8", label: "Muse",
     },
   };
 
@@ -574,23 +574,6 @@
     let idleVariant = 0;
     let lastIdleChange = performance.now();
     let hitBoxes = []; // [{ x, y, w, h, kind, label, species }]
-    let badgeEl = null;
-    let badgeTimer = 0;
-
-    function showMiniToast(text, clientX, clientY) {
-      if (!badgeEl) {
-        badgeEl = document.createElement("div");
-        badgeEl.className = "ds-busy-toast";
-        badgeEl.style.cssText = "position:fixed;z-index:1200;padding:4px 9px;border-radius:8px;font:600 11px/1.2 system-ui,sans-serif;pointer-events:none;background:rgba(12,14,20,0.92);color:#f1f5f9;border:1px solid rgba(var(--ds-prism-core),0.45);box-shadow:0 6px 18px rgba(0,0,0,0.45);transition:opacity .2s;";
-        document.body.appendChild(badgeEl);
-      }
-      badgeEl.textContent = text;
-      badgeEl.style.left = Math.round(clientX - 40) + "px";
-      badgeEl.style.top = Math.round(clientY - 36) + "px";
-      badgeEl.style.opacity = "1";
-      clearTimeout(badgeTimer);
-      badgeTimer = setTimeout(() => { if (badgeEl) badgeEl.style.opacity = "0"; }, 1800);
-    }
 
     function setState(next) {
       const prevAct = cfg.leaderAct;
@@ -640,7 +623,6 @@
       for (const hb of hitBoxes) {
         if (gx >= hb.x && gx <= hb.x + hb.w && gy >= hb.y && gy <= hb.y + hb.h) {
           greetUntilMs = performance.now() + 1350;
-          showMiniToast(hb.label, clientX, clientY);
           return true;
         }
       }
@@ -810,8 +792,6 @@
         };
       },
       dispose() {
-        clearTimeout(badgeTimer);
-        if (badgeEl) badgeEl.remove();
         canvas.remove();
       },
     };

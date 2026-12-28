@@ -1,5 +1,6 @@
-// DSH Telemetry Bridge: observes active orchestrator model, tool activity, and running subagents
-// via Cordis ctx.sessions (when available) and DOM observation fallback.
+// DSH Telemetry Bridge: observes active orchestrator model, active tools in current chat,
+// and running subagents (both inside current session and background/other chats)
+// via Cordis ctx.sessions (when available) and scoped DOM observation fallback.
 
 const DS_KNOWN_MODEL_RE = /(deepseek|claude|sonnet|opus|haiku|gemini|hydrogen|helium|gpt|openai|\bo[134]\b|chatgpt|qwen|qwq|tongyi|muse|glimmer|spark|wonder|ember|llama)/i;
 
@@ -20,15 +21,16 @@ function dsExtractDomModel(composer) {
   return "";
 }
 
-function dsExtractDomToolAndStream(composer) {
+function dsExtractDomToolAndStream(composer, scopeRoot) {
   const stopBtn = composer
     ? composer.querySelector("button[aria-label*='Stop' i], button[aria-label*='Останов' i], button[aria-label*='Cancel' i], button[data-streaming='true']")
     : null;
   const anyStop = stopBtn || document.querySelector("[data-testid='stop-button'], button[aria-label*='Stop generating' i]");
   const streaming = Boolean(anyStop);
 
-  // Look at visible running tool rows near bottom of chat
-  const toolRows = document.querySelectorAll(
+  // Scope tool scanning to the active conversation host so background chats don't pollute leader state
+  const scanRoot = scopeRoot || composer?.closest('[data-slot="conversation.view"], [data-slot="conversation.session"]') || document;
+  const toolRows = scanRoot.querySelectorAll(
     "[class*='ToolRow'], [class*='ProgramCallRow'], [data-testid*='tool-call'], [class*='toolRow']"
   );
   let activeAct = streaming ? "reply" : "idle";
@@ -69,13 +71,18 @@ function dsExtractDomToolAndStream(composer) {
     }
   }
 
-  // Also check SubagentCatalog sidebar / activity rows if visible
+  // Check sidebar / subagent catalog / other-chat running indicators
+  let bgSubagentCount = 0;
+  const bgKeys = [];
+
   const subRows = document.querySelectorAll("[class*='dcrjZG_row'], [data-testid*='subagent-row']");
   subRows.forEach((sr, idx) => {
     const txt = String(sr.textContent || "").trim();
     const lower = txt.toLowerCase();
     const hasDot = sr.querySelector("[class*='running' i], [data-activity='running']");
     if (hasDot || /\brunning\b|выполняется|в работе/i.test(lower)) {
+      bgSubagentCount++;
+      bgKeys.push(txt.slice(0, 20));
       const mMatch = lower.match(DS_KNOWN_MODEL_RE);
       const id = "subcat-" + idx + "-" + txt.slice(0, 16);
       if (!workers.some((w) => w.id === id)) {
@@ -89,15 +96,19 @@ function dsExtractDomToolAndStream(composer) {
     }
   });
 
-  // Check if error card just appeared while idle
-  if (!streaming && workers.length === 0) {
-    const errEl = document.querySelector("[class*='turnError'], [class*='turn-error'], [data-testid='turn-error']");
-    if (errEl && errEl.offsetParent !== null) {
-      // Only show brief error if near bottom; leave normal idle otherwise
-    }
+  // Also detect running sessions / subagents in sidebar session list (outside current active view)
+  const sidebar = document.querySelector("[data-slot='sidebar'], .wtg9ga_root");
+  if (sidebar) {
+    const activeItems = sidebar.querySelectorAll("[data-activity='running'], [data-state='running'], [class*='running' i], [class*='spinner' i]");
+    activeItems.forEach((el, idx) => {
+      const row = el.closest("a, button, [role='treeitem'], [role='listitem']");
+      if (!row || row.getAttribute("aria-current") === "page" || row.hasAttribute("data-active")) return;
+      bgSubagentCount++;
+      bgKeys.push("sb-" + idx + "-" + (row.textContent || "").trim().slice(0, 16));
+    });
   }
 
-  return { activeAct, workers, streaming };
+  return { activeAct, workers, streaming, bgSubagentCount, bgSubagentKey: bgKeys.join("|") };
 }
 
 function dsCreateTelemetry(cordisCtx) {
@@ -109,20 +120,21 @@ function dsCreateTelemetry(cordisCtx) {
       if (!sessions) return null;
       const listSnap = sessions.list?.getSnapshot?.() || sessions.store?.getSnapshot?.();
       const curId = listSnap?.currentSessionId;
-      if (!curId) return null;
       const summaries = listSnap?.summaries || {};
-      const curSum = summaries[curId];
+      const curSum = curId ? summaries[curId] : null;
       const modelObj = curSum?.modelSelection || curSum?.model || curSum?.projectionValues?.modelSelection;
       const leaderModelText = typeof modelObj === "string"
         ? modelObj
         : [modelObj?.provider, modelObj?.model, modelObj?.id].filter(Boolean).join(" ");
 
-      const sessObj = typeof sessions.get === "function" ? sessions.get(curId) : null;
+      const sessObj = curId && typeof sessions.get === "function" ? sessions.get(curId) : null;
       const cat = sessObj?.projections?.getProjection?.("subagentCatalog") || curSum?.projectionValues?.subagentCatalog;
       const workers = [];
+      const bgIds = [];
       if (cat && Array.isArray(cat.entries)) {
         for (const entry of cat.entries) {
           if (entry.activity !== "running") continue;
+          bgIds.push(String(entry.id));
           const childSum = summaries[entry.id];
           const childModel = childSum?.modelSelection || childSum?.model || entry.model || "";
           const modelStr = typeof childModel === "string"
@@ -137,26 +149,47 @@ function dsCreateTelemetry(cordisCtx) {
           });
         }
       }
-      return { leaderModelText, workers };
+
+      // Check other sessions (subagents / parallel chats) running in background
+      for (const [sid, sum] of Object.entries(summaries)) {
+        if (sid === curId || !sum) continue;
+        const timing = sum.projectionValues?.subagentTiming;
+        const act = sum.activity || sum.status || (timing?.active ? "running" : "");
+        if (act === "running" || Boolean(timing?.active)) {
+          if (!bgIds.includes(sid)) bgIds.push(sid);
+        }
+      }
+
+      return {
+        leaderModelText,
+        workers,
+        bgSubagentCount: bgIds.length,
+        bgSubagentKey: bgIds.join("|"),
+      };
     } catch {
       return null;
     }
   }
 
-  function poll(composer) {
+  function poll(composer, scopeRoot) {
     if (demoOverride) return demoOverride;
     const cordis = readCordisSnapshot();
     const domModel = dsExtractDomModel(composer);
-    const { activeAct, workers: domWorkers } = dsExtractDomToolAndStream(composer);
+    const { activeAct, workers: domWorkers, bgSubagentCount: domBgCount, bgSubagentKey: domBgKey } =
+      dsExtractDomToolAndStream(composer, scopeRoot);
 
     const leaderRaw = (cordis && cordis.leaderModelText) || domModel || "deepseek";
     const workers = (cordis && cordis.workers && cordis.workers.length) ? cordis.workers : domWorkers;
+    const bgSubagentCount = Math.max(cordis?.bgSubagentCount || 0, domBgCount || 0);
+    const bgSubagentKey = [cordis?.bgSubagentKey || "", domBgKey || ""].filter(Boolean).join(";");
 
     return {
       leaderSpecies: BUSY_STUDIO.resolveSpecies(leaderRaw),
       leaderRaw,
       leaderAct: activeAct,
       workers,
+      bgSubagentCount,
+      bgSubagentKey,
     };
   }
 

@@ -25,7 +25,7 @@ html {
 }
 html[data-theme-light="1"] { background-color: #eef3fa !important; }
 body { background-color: transparent !important; }
-#root { position: relative; z-index: 2; background: transparent !important; }
+#root { position: relative; z-index: 3; background: transparent !important; }
 #ds-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 #ds-ripple-host { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }
 #ds-ripple-glow { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0; }
@@ -42,7 +42,7 @@ body { background-color: transparent !important; }
 html[data-theme-light="1"] #ds-window-layer {
   background: rgba(255, 255, 255, calc(var(--ds-chat-veil) * 0.92));
 }
-#ds-stage { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+#ds-stage { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
 
 /* Base shell tokens mapped dynamically to DeepSea layer variables */
 body {
@@ -462,9 +462,9 @@ html[data-theme-light="1"] .A6Bq1a_trigger:hover {
   left: 14px;
   right: 14px;
   bottom: 100%;
-  height: 84px;
-  margin-bottom: -3px;
-  z-index: 4;
+  height: 112px;
+  margin-bottom: -2px;
+  z-index: 6;
   pointer-events: none;
   transition: transform 0.24s var(--ds-ease-in-out);
 }

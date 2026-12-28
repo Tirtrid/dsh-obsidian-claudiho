@@ -16,6 +16,7 @@ const DS_V2_DEFAULTS = {
   menuVeil: 78,
   pets: true,
   mascotPreset: "busy-auto",
+  busyDefaultApplied: true,
   mascotWinter: false,
   adaptive: true,
   accentTone: "follow",
@@ -72,7 +73,7 @@ const DS_I18N = {
     panelTitle: "Obsidian Claudinho · Обои и слои",
     dragTip: "Перетащите окно",
     resetBtn: "Сброс",
-    verTag: "v1.3.0",
+    verTag: "v1.4.0",
     grpComposer: "Окно ввода текста (композер)",
     grpChat: "Окно и боковая панель",
     grpCode: "Блоки кода",
@@ -119,7 +120,7 @@ const DS_I18N = {
     panelTitle: "Obsidian Claudinho · Wallpapers & Layers",
     dragTip: "Drag window",
     resetBtn: "Reset",
-    verTag: "v1.3.0",
+    verTag: "v1.4.0",
     grpComposer: "Message Composer",
     grpChat: "Window & Sidebar",
     grpCode: "Code Blocks",
@@ -246,6 +247,11 @@ function dsLoad() {
       const parsed = JSON.parse(raw);
       for (const k of Object.keys(DS_V2_DEFAULTS)) {
         if (parsed[k] !== undefined) dsStore[k] = parsed[k];
+      }
+      if (!parsed.busyDefaultApplied) {
+        dsStore.mascotPreset = "busy-auto";
+        dsStore.busyDefaultApplied = true;
+        dsSave();
       }
       if (parsed.themeId) {
         dsStore.on = parsed.themeId !== DS_OFF;

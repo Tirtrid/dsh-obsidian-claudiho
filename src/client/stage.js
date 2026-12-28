@@ -135,12 +135,17 @@ function dsMountStage({ onSend, telemetry } = {}) {
   let doneBloom = 0;
   let errorPulse = 0;
   let actionBurst = 0;
+  let subagentSplash = 0;
   let typingEnergy = 0;
   let streaming = 0;
+  let currentAct = "idle";
   let questionMode = 0;
   let phase = 0;
   let raf = 0;
   let stateResetTimer = 0;
+  let prevBgKey = "";
+  let lastBgSplashAt = 0;
+  let lastActiveAt = 0;
 
   const updateCursorSpotlight = (pt) => {
     if (!activeComposer) return;
@@ -303,7 +308,7 @@ function dsMountStage({ onSend, telemetry } = {}) {
       idleAfterActiveMs = 0;
       doneBloom = 0;
       errorPulse = 0;
-      actionBurst = 0.8;
+      actionBurst = 0.65;
       setComposerState("question");
       if (prismStage) {
         prismStage.setState({ streaming: false, hasError: false, yieldMode: "peek" });
@@ -317,18 +322,27 @@ function dsMountStage({ onSend, telemetry } = {}) {
       if (prismStage) prismStage.setState({ yieldMode: "none" });
     }
 
-    const errCount = document.querySelectorAll(".LOmM4q_turnErrorRow, [class*='_turnErrorRow'], [class*='_errorSummary']").length;
+    // Scope errors ONLY to the currently viewed conversation host and ONLY right after active work,
+    // so switching chats or subagent activity in another chat never triggers a false red error rim.
+    if (!watchedHost || !watchedHost.isConnected) {
+      prevErrorCount = 0;
+      return;
+    }
+    const errCount = watchedHost.querySelectorAll(".LOmM4q_turnErrorRow, [class*='_turnErrorRow'], [class*='_errorSummary']").length;
     if (errCount > prevErrorCount) {
       prevErrorCount = errCount;
-      streaming = 0;
-      activeConfirmMs = 0;
-      idleAfterActiveMs = 0;
-      doneBloom = 0;
-      errorPulse = 1;
-      setComposerState("error", 3200);
-      if (prismStage) {
-        prismStage.setState({ streaming: false, hasError: true, yieldMode: "peek" });
-        prismStage.notify("streamDone", { error: true });
+      const recentlyActive = streaming > 0 || (performance.now() - lastActiveAt < 3500);
+      if (recentlyActive) {
+        streaming = 0;
+        activeConfirmMs = 0;
+        idleAfterActiveMs = 0;
+        doneBloom = 0;
+        errorPulse = 0.85;
+        setComposerState("error", 2400);
+        if (prismStage) {
+          prismStage.setState({ streaming: false, hasError: true, yieldMode: "peek" });
+          prismStage.notify("streamDone", { error: true });
+        }
       }
     } else if (errCount < prevErrorCount) {
       prevErrorCount = errCount;
@@ -351,6 +365,9 @@ function dsMountStage({ onSend, telemetry } = {}) {
     activeConfirmMs = 0;
     idleAfterActiveMs = 0;
     doneBloom = 0;
+    errorPulse = 0;
+    lastActiveAt = 0;
+    prevErrorCount = host.querySelectorAll(".LOmM4q_turnErrorRow, [class*='_turnErrorRow'], [class*='_errorSummary']").length;
     setComposerState("idle");
     if (prismStage) prismStage.setState({ streaming: false, hasError: false, yieldMode: "none" });
     watch.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-streaming", "data-state"] });
@@ -359,20 +376,36 @@ function dsMountStage({ onSend, telemetry } = {}) {
 
   const timer = setInterval(() => {
     attachConv();
-    if (busyStage && telemetry) {
-      const tel = telemetry.poll(activeComposer || dsFindComposer());
-      const pal = dsGetPrismPalette();
-      busyStage.setState({
-        leaderSpecies: tel.leaderSpecies,
-        leaderAct: errorPulse > 0.05 ? "error" : tel.leaderAct,
-        workers: tel.workers,
-        winter: Boolean(dsStore.mascotWinter),
-        adaptiveRgb: pal.accent,
-        nativeColors: true,
-      });
+    const now = performance.now();
+    if (telemetry) {
+      const tel = telemetry.poll(activeComposer || dsFindComposer(), watchedHost);
+      currentAct = tel.leaderAct || "idle";
+      const bgCount = tel.bgSubagentCount || 0;
+      const bgKey = tel.bgSubagentKey || "";
+      if (bgKey && bgKey !== prevBgKey) {
+        subagentSplash = 1;
+        lastBgSplashAt = now;
+      } else if (bgCount > 0 && now - lastBgSplashAt > 2800) {
+        subagentSplash = Math.max(subagentSplash, 0.72);
+        lastBgSplashAt = now;
+      }
+      prevBgKey = bgKey;
+
+      if (busyStage) {
+        const pal = dsGetPrismPalette();
+        busyStage.setState({
+          leaderSpecies: tel.leaderSpecies,
+          leaderAct: errorPulse > 0.05 ? "error" : tel.leaderAct,
+          workers: tel.workers,
+          winter: Boolean(dsStore.mascotWinter),
+          adaptiveRgb: pal.accent,
+          nativeColors: true,
+        });
+      }
     }
     const runningNow = hasActiveDomTurn();
     if (runningNow) {
+      lastActiveAt = now;
       idleAfterActiveMs = 0;
       activeConfirmMs += 100;
       if (!streaming) {
@@ -386,9 +419,9 @@ function dsMountStage({ onSend, telemetry } = {}) {
       if (idleAfterActiveMs >= 1200) {
         streaming = 0;
         if (activeConfirmMs >= 500 && !questionMode && errorPulse <= 0.02) {
-          doneBloom = 0.85;
-          pulse = Math.max(pulse, 0.55);
-          setComposerState("done", 2200);
+          doneBloom = 0.70;
+          pulse = Math.max(pulse, 0.35);
+          setComposerState("done", 2000);
           if (prismStage) {
             prismStage.setState({ streaming: false, hasError: false, yieldMode: "none" });
             prismStage.notify("streamDone", { error: false });
@@ -414,22 +447,24 @@ function dsMountStage({ onSend, telemetry } = {}) {
 
     readRect();
     if (busyStage) busyStage.drawFrame(ms);
-    pulse = Math.max(0, pulse - dt * 0.85);
-    sweep = Math.max(0, sweep - dt * 0.72);
-    doneBloom = Math.max(0, doneBloom - dt * 0.55);
-    errorPulse = Math.max(0, errorPulse - dt * 0.55);
-    actionBurst = Math.max(0, actionBurst - dt * 1.1);
-    typingEnergy = Math.max(0, typingEnergy - dt * 0.35);
+    pulse = Math.max(0, pulse - dt * 0.75);
+    sweep = Math.max(0, sweep - dt * 0.65);
+    doneBloom = Math.max(0, doneBloom - dt * 0.60);
+    errorPulse = Math.max(0, errorPulse - dt * 0.65);
+    actionBurst = Math.max(0, actionBurst - dt * 0.90);
+    subagentSplash = Math.max(0, subagentSplash - dt * 0.68);
+    typingEnergy = Math.max(0, typingEnergy - dt * 0.38);
     phase += dt;
 
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, innerWidth, innerHeight);
     if (!rect) return;
 
-    near = pointer ? Math.max(0, 1 - distToRect(pointer.x, pointer.y, rect) / 190) : Math.max(0, near - dt * 1.5);
-    const breathe = streaming > 0 ? 0.5 + 0.5 * Math.sin(phase * (2.6 + dsStore.streamTier * 0.45)) : 0;
-    const qBreathe = questionMode > 0 ? 0.45 + 0.55 * Math.sin(phase * 2.5) : 0;
-    const lit = Math.max(near * 0.85, pulse, breathe * 0.7, qBreathe * 0.75, doneBloom * 0.9, errorPulse * 0.9, typingEnergy);
+    near = pointer ? Math.max(0, 1 - distToRect(pointer.x, pointer.y, rect) / 190) : Math.max(0, near - dt * 1.4);
+    // Gentle slow breathing (~6.8s cycle) instead of rapid pulsing
+    const breathe = streaming > 0 ? 0.5 + 0.5 * Math.sin(phase * 0.92) : 0;
+    const qBreathe = questionMode > 0 ? 0.5 + 0.5 * Math.sin(phase * 0.90) : 0;
+    const lit = Math.max(near * 0.72, pulse * 0.6, breathe * 0.42, qBreathe * 0.48, subagentSplash * 0.62, doneBloom * 0.65, errorPulse * 0.75, typingEnergy * 0.72);
 
     const path = new Path2D();
     path.roundRect(rect.x, rect.y, rect.w, rect.h, Math.min(rect.r, rect.h / 2));
@@ -442,14 +477,14 @@ function dsMountStage({ onSend, telemetry } = {}) {
 
     g.save();
     g.strokeStyle = questionMode > 0
-      ? `rgba(245, 158, 11, ${(0.22 + 0.28 * qBreathe).toFixed(3)})`
+      ? `rgba(245, 158, 11, ${(0.20 + 0.18 * qBreathe).toFixed(3)})`
       : errorPulse > 0.02
-      ? `rgba(239, 68, 68, ${(0.22 + 0.38 * errorPulse).toFixed(3)})`
-      : `rgba(${coreStr}, ${((pal.isLight ? 0.22 : 0.14) + 0.20 * lit).toFixed(3)})`;
+      ? `rgba(239, 68, 68, ${(0.20 + 0.34 * errorPulse).toFixed(3)})`
+      : `rgba(${coreStr}, ${((pal.isLight ? 0.22 : 0.13) + 0.16 * lit).toFixed(3)})`;
     g.lineWidth = pal.isLight ? 1.35 : 1.1;
     g.stroke(path);
 
-    const paintBands = (style, strength, base = 0.045, slope = 0.34, widthScale = 1) => {
+    const paintBands = (style, strength, base = 0.04, slope = 0.28, widthScale = 1) => {
       const scaled = strength * rimMul;
       for (let i = 0; i < BANDS.length; i++) {
         const k2 = (i + 1) / BANDS.length;
@@ -468,19 +503,19 @@ function dsMountStage({ onSend, telemetry } = {}) {
       const reach = Math.max(rect.w, rect.h) * (0.18 + 0.09 * near);
       const gr = Math.max(54, reach);
       const grad = g.createRadialGradient(gx, gy, 0, gx, gy, gr);
-      const k = 0.72 + 0.38 * lit;
-      grad.addColorStop(0.00, `rgba(255, 255, 255, ${((pal.isLight ? 0.92 : 0.98) * k).toFixed(3)})`);
-      grad.addColorStop(0.18, `rgba(${coreStr}, ${((pal.isLight ? 0.92 : 0.84) * k).toFixed(3)})`);
-      grad.addColorStop(0.45, `rgba(${accStr}, ${((pal.isLight ? 0.64 : 0.52) * k).toFixed(3)})`);
-      grad.addColorStop(0.75, `rgba(${washStr}, ${((pal.isLight ? 0.34 : 0.24) * k).toFixed(3)})`);
+      const k = 0.65 + 0.30 * lit;
+      grad.addColorStop(0.00, `rgba(255, 255, 255, ${((pal.isLight ? 0.85 : 0.90) * k).toFixed(3)})`);
+      grad.addColorStop(0.22, `rgba(${coreStr}, ${((pal.isLight ? 0.85 : 0.78) * k).toFixed(3)})`);
+      grad.addColorStop(0.50, `rgba(${accStr}, ${((pal.isLight ? 0.56 : 0.46) * k).toFixed(3)})`);
+      grad.addColorStop(0.78, `rgba(${washStr}, ${((pal.isLight ? 0.28 : 0.20) * k).toFixed(3)})`);
       grad.addColorStop(1.00, `rgba(${washStr}, 0)`);
-      paintBands(grad, 0.82 + 0.35 * near);
+      paintBands(grad, 0.75 + 0.28 * near);
 
       if (prismStage && typeof prismStage.setRimLight === "function") {
         prismStage.setRimLight({
           active: near > 0.05 || streaming > 0 || questionMode > 0,
           localX: gx - rect.x - 14,
-          strength: Math.min(1.4, Math.max(near, pulse, streaming * 0.65, questionMode * 0.7) * rimMul),
+          strength: Math.min(1.4, Math.max(near, pulse, streaming * 0.5, questionMode * 0.55) * rimMul),
           toneKey: questionMode > 0 ? "amber" : pal.toneKey,
           dark: !pal.isLight,
         });
@@ -489,53 +524,76 @@ function dsMountStage({ onSend, telemetry } = {}) {
 
     if (typingEnergy > 0.02) {
       const tx = rect.x + rect.w * 0.3;
-      const tGrad = g.createRadialGradient(tx, rect.y + rect.h * 0.35, 0, tx, rect.y + rect.h * 0.35, rect.w * 0.38);
-      tGrad.addColorStop(0, `rgba(${coreStr}, ${(0.65 * typingEnergy).toFixed(3)})`);
-      tGrad.addColorStop(0.5, `rgba(${washStr}, ${(0.3 * typingEnergy).toFixed(3)})`);
+      const tGrad = g.createRadialGradient(tx, rect.y + rect.h * 0.35, 0, tx, rect.y + rect.h * 0.35, rect.w * 0.42);
+      tGrad.addColorStop(0, `rgba(${coreStr}, ${(0.45 * typingEnergy).toFixed(3)})`);
+      tGrad.addColorStop(0.55, `rgba(${washStr}, ${(0.22 * typingEnergy).toFixed(3)})`);
       tGrad.addColorStop(1, `rgba(${accStr}, 0)`);
-      paintBands(tGrad, typingEnergy * 0.75, 0.03, 0.24, 1.15);
+      paintBands(tGrad, typingEnergy * 0.65, 0.025, 0.20, 1.1);
     }
 
-    if (pulse > 0.01) paintBands(`rgba(${coreStr}, 1)`, pulse * 0.45, 0.04, 0.32, 1.6);
+    if (pulse > 0.01) paintBands(`rgba(${coreStr}, 1)`, pulse * 0.38, 0.03, 0.24, 1.45);
     if (sweep > 0.01) {
       const sx1 = rect.x + (1 - sweep) * rect.w;
       const sx2 = rect.x + sweep * rect.w;
       for (const [sx, col] of [[sx1, coreStr], [sx2, washStr]]) {
         const sGrad = g.createRadialGradient(sx, rect.y + rect.h * 0.5, 0, sx, rect.y + rect.h * 0.5, 145);
-        sGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.95 * sweep).toFixed(3)})`);
-        sGrad.addColorStop(0.32, `rgba(${col}, ${(0.66 * sweep).toFixed(3)})`);
+        sGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.72 * sweep).toFixed(3)})`);
+        sGrad.addColorStop(0.35, `rgba(${col}, ${(0.52 * sweep).toFixed(3)})`);
         sGrad.addColorStop(1, `rgba(${accStr}, 0)`);
-        paintBands(sGrad, sweep * 0.9, 0.06, 0.38, 1.45);
+        paintBands(sGrad, sweep * 0.72, 0.04, 0.30, 1.35);
       }
     }
 
+    // Soft smooth streaming glow (no harsh white strobing): differentiates thinking vs active reply/tool
     if (streaming > 0) {
-      const ox = rect.x + rect.w * (0.5 + 0.48 * Math.cos(phase * (1.8 + dsStore.streamTier * 0.35)));
-      const oy = rect.y + rect.h * (0.5 + 0.5 * Math.sin(phase * (1.8 + dsStore.streamTier * 0.35)));
-      const oGrad = g.createRadialGradient(ox, oy, 0, ox, oy, 180);
-      oGrad.addColorStop(0, `rgba(255, 255, 255, 0.85)`);
-      oGrad.addColorStop(0.3, `rgba(${coreStr}, 0.65)`);
-      oGrad.addColorStop(0.65, `rgba(${washStr}, 0.32)`);
+      const isThinking = currentAct === "thinking";
+      const ox = rect.x + rect.w * (0.5 + 0.36 * Math.cos(phase * (isThinking ? 0.65 : 1.05)));
+      const oy = rect.y + rect.h * (isThinking ? 0.35 : 0.5 + 0.32 * Math.sin(phase * 1.05));
+      const oGrad = g.createRadialGradient(ox, oy, 0, ox, oy, Math.max(200, rect.w * 0.36));
+      oGrad.addColorStop(0, `rgba(${coreStr}, ${(0.52 + 0.14 * breathe).toFixed(3)})`);
+      oGrad.addColorStop(0.45, `rgba(${accStr}, ${(0.34 + 0.10 * breathe).toFixed(3)})`);
+      oGrad.addColorStop(0.80, `rgba(${washStr}, 0.16)`);
       oGrad.addColorStop(1, `rgba(${accStr}, 0)`);
-      paintBands(oGrad, 0.72 + 0.25 * breathe, 0.04, 0.28, 1.35);
+      paintBands(oGrad, 0.44 + 0.14 * breathe, 0.03, 0.20, 1.2);
     }
 
-    if (doneBloom > 0.01) paintBands(`rgba(78, 209, 126, 1)`, doneBloom * 0.75, 0.04, 0.32, 1.55);
-    if (questionMode > 0) {
-      const qx = rect.x + rect.w * (0.5 + 0.38 * Math.sin(phase * 1.4));
-      const qGrad = g.createRadialGradient(qx, rect.y, 0, qx, rect.y, 200);
-      qGrad.addColorStop(0, `rgba(253, 230, 138, ${(0.88 * (0.55 + 0.45 * qBreathe)).toFixed(3)})`);
-      qGrad.addColorStop(0.45, `rgba(247, 173, 49, ${(0.48 * (0.55 + 0.45 * qBreathe)).toFixed(3)})`);
-      qGrad.addColorStop(1, `rgba(245, 158, 11, 0)`);
-      paintBands(qGrad, 0.8, 0.04, 0.30, 1.45);
+    // Subagent activity splash from underneath the bottom rim of composer (never red error!)
+    if (subagentSplash > 0.01) {
+      const prog = 1 - subagentSplash;
+      const spread = 90 + prog * rect.w * 0.55;
+      const sx = rect.x + rect.w * 0.5;
+      const sy = rect.y + rect.h + 2;
+      const subGrad = g.createRadialGradient(sx, sy, 4, sx, sy, spread);
+      subGrad.addColorStop(0, `rgba(${coreStr}, ${(0.82 * subagentSplash).toFixed(3)})`);
+      subGrad.addColorStop(0.45, `rgba(${washStr}, ${(0.48 * subagentSplash).toFixed(3)})`);
+      subGrad.addColorStop(1, `rgba(${accStr}, 0)`);
+      paintBands(subGrad, subagentSplash * 0.85, 0.04, 0.30, 1.4);
+
+      // Soft underglow arc below the composer
+      const glow = g.createRadialGradient(sx, sy + 6, 0, sx, sy + 6, spread * 0.85);
+      glow.addColorStop(0, `rgba(${coreStr}, ${(0.28 * subagentSplash).toFixed(3)})`);
+      glow.addColorStop(0.55, `rgba(${washStr}, ${(0.12 * subagentSplash).toFixed(3)})`);
+      glow.addColorStop(1, `rgba(${accStr}, 0)`);
+      g.fillStyle = glow;
+      g.fillRect(rect.x - 40, rect.y + rect.h - 14, rect.w + 80, 42);
     }
-    if (errorPulse > 0.01) paintBands(`rgba(242, 90, 90, 1)`, errorPulse * 0.85, 0.05, 0.36, 1.6);
+
+    if (doneBloom > 0.01) paintBands(`rgba(78, 209, 126, 1)`, doneBloom * 0.55, 0.03, 0.24, 1.4);
+    if (questionMode > 0) {
+      const qx = rect.x + rect.w * (0.5 + 0.28 * Math.sin(phase * 0.9));
+      const qGrad = g.createRadialGradient(qx, rect.y, 0, qx, rect.y, 210);
+      qGrad.addColorStop(0, `rgba(253, 230, 138, ${(0.58 * (0.65 + 0.35 * qBreathe)).toFixed(3)})`);
+      qGrad.addColorStop(0.50, `rgba(247, 173, 49, ${(0.34 * (0.65 + 0.35 * qBreathe)).toFixed(3)})`);
+      qGrad.addColorStop(1, `rgba(245, 158, 11, 0)`);
+      paintBands(qGrad, 0.56, 0.03, 0.22, 1.3);
+    }
+    if (errorPulse > 0.01) paintBands(`rgba(242, 90, 90, 1)`, errorPulse * 0.68, 0.04, 0.28, 1.45);
     if (actionBurst > 0.01) {
       const bx = rect.x + (1 - actionBurst) * rect.w * 0.5;
       const bGrad = g.createRadialGradient(bx, rect.y + rect.h, 0, bx, rect.y + rect.h, 130);
-      bGrad.addColorStop(0, `rgba(${washStr}, ${(0.9 * actionBurst).toFixed(3)})`);
+      bGrad.addColorStop(0, `rgba(${washStr}, ${(0.70 * actionBurst).toFixed(3)})`);
       bGrad.addColorStop(1, `rgba(${accStr}, 0)`);
-      paintBands(bGrad, actionBurst * 0.8, 0.04, 0.3, 1.35);
+      paintBands(bGrad, actionBurst * 0.65, 0.03, 0.24, 1.25);
     }
     g.restore();
   };
